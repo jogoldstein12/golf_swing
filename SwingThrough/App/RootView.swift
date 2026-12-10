@@ -1,6 +1,6 @@
 // App root: Home (gallery) → Analysis, with capture as a full-screen cover and the
 // analyzing run bridging the two. Dev routing via env vars lets any surface be
-// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|shot|library,
+// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|game|shot|library,
 // ST_POS=p1..p10, ST_SCROLL=metrics|bottom. `library` is the real home screen over a
 // seeded in-memory gallery (the app swaps the container; see DemoLibrary).
 import SwiftData
@@ -81,6 +81,7 @@ struct RootView: View {
         case "progress": ProgressScreen(previewReports: DemoData.progressHistory())
         case "rounds": RoundsScreen(store: roundStore)
         case "scorecard": ScorecardScreen(store: roundStore, roundID: DemoRounds.inProgressID)
+        case "game": GameStatsScreen(rounds: DemoRounds.season())
         case "shot": ShotMeasureSheet(preview: (
             start: LocationFix(point: GeoPoint(latitude: 40.0, longitude: -75.0), accuracyMeters: 3),
             current: LocationFix(point: GeoPoint(latitude: 40.0013, longitude: -75.0), accuracyMeters: 4)))

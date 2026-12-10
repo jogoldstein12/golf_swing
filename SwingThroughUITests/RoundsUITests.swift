@@ -89,6 +89,53 @@ final class RoundsUITests: XCTestCase {
         keepScreenshot("10-shot-distance", of: app)
     }
 
+    /// Your game over the seeded season: the figures, the recent-rounds window, and the
+    /// rest of the page down to where strokes go.
+    func testYourGameShowsFiguresAndNarrowsToRecentRounds() {
+        let app = launch("game")
+
+        let average = element("scoringAverage", in: app)
+        XCTAssertTrue(average.waitForExistence(timeout: 20))
+        XCTAssertEqual(average.label, "88.7")
+        XCTAssertEqual(element("gameBasis", in: app).label, "8 rounds · 137 holes")
+
+        app.buttons["gameWindow_last5"].tap()
+        waitForLabel("86.0", on: average)
+        waitForLabel("5 rounds · 83 holes", on: element("gameBasis", in: app))
+
+        app.buttons["gameWindow_all"].tap()
+        waitForLabel("88.7", on: average)
+        keepScreenshot("14-game", of: app)
+
+        app.swipeUp()
+        XCTAssertTrue(element("fairwaysValue", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(element("fairwaysValue", in: app).label, "58%")
+        keepScreenshot("15-game-greens", of: app)
+
+        let leakLine = element("leakLine", in: app)
+        for _ in 0..<6 where !(leakLine.exists && leakLine.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(leakLine.exists, "the page should reach where strokes go")
+        XCTAssertEqual(leakLine.label, "The most strokes here: holes past bogey, about 3.2 a round.")
+        keepScreenshot("16-game-strokes", of: app)
+    }
+
+    /// The rounds log reaches Your game, counted from the same rounds, and comes back.
+    func testRoundsOpensYourGameAndReturns() {
+        let app = launch("rounds")
+
+        let row = app.buttons["yourGame"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        XCTAssertTrue(element("gameTitle", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(element("gameBasis", in: app).label, "4 rounds · 60 holes")
+        XCTAssertFalse(app.buttons["gameWindow_last5"].exists, "four rounds: nothing to narrow")
+
+        app.buttons["gameBack"].tap()
+        XCTAssertTrue(app.buttons["startRound"].waitForExistence(timeout: 10))
+    }
+
     /// Home reaches the rounds log and comes back.
     func testHomeOpensRoundsAndReturns() {
         let app = launch(nil)

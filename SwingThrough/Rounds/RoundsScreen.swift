@@ -1,5 +1,5 @@
-// On the course: the handicap estimate, a way to start a round or measure a shot, and
-// the rounds played. Words and numbers come from RoundLog (pure, tested).
+// On the course: the handicap estimate, a way to start a round, see your game across
+// rounds or measure a shot, and the rounds played. Words and numbers come from RoundLog (pure, tested).
 import SwiftUI
 import SwingKit
 
@@ -15,6 +15,7 @@ struct RoundsScreen: View {
 
     @State private var showSetup = false
     @State private var showMeasure = false
+    @State private var showGame = false
     @State private var openRound: RoundSelection?
     /// A round created in the setup sheet, opened once that sheet has gone.
     @State private var pendingOpen: UUID?
@@ -45,7 +46,18 @@ struct RoundsScreen: View {
                         .accessibilityIdentifier("startRound")
                         .padding(.top, 22)
 
-                    measureRow.padding(.top, 22)
+                    VStack(spacing: 0) {
+                        Hairline()
+                        linkRow("Your game", caption: "Fairways, greens, putts, where strokes go", id: "yourGame") {
+                            showGame = true
+                        }
+                        Hairline()
+                        linkRow("Measure a shot", caption: "Mark the ball, walk to it", id: "measureShot") {
+                            showMeasure = true
+                        }
+                        Hairline()
+                    }
+                    .padding(.top, 22)
 
                     if !store.rounds.isEmpty {
                         MicroLabel("Your rounds")
@@ -82,6 +94,9 @@ struct RoundsScreen: View {
         }
         .sheet(isPresented: $showMeasure) {
             ShotMeasureSheet()
+        }
+        .fullScreenCover(isPresented: $showGame) {
+            GameStatsScreen(rounds: store.rounds, onClose: { showGame = false })
         }
         .fullScreenCover(item: $openRound) { selection in
             ScorecardScreen(store: store, roundID: selection.id, onClose: { openRound = nil })
@@ -170,31 +185,25 @@ struct RoundsScreen: View {
         .accessibilityIdentifier("handicapCard")
     }
 
-    private var measureRow: some View {
-        Button {
-            showMeasure = true
-        } label: {
-            VStack(spacing: 0) {
-                Hairline()
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Measure a shot")
-                            .font(Type.display(19))
-                            .foregroundStyle(Color.ink)
-                        MicroLabel("Mark the ball, walk to it", color: .ink45, size: 9)
-                    }
-                    Spacer()
-                    ChevronGlyph()
-                        .stroke(Color.ink25, style: .init(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-                        .frame(width: 6, height: 11)
+    private func linkRow(_ title: String, caption: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(Type.display(19))
+                        .foregroundStyle(Color.ink)
+                    MicroLabel(caption, color: .ink45, size: 9)
                 }
-                .padding(.vertical, 16)
-                Hairline()
+                Spacer()
+                ChevronGlyph()
+                    .stroke(Color.ink25, style: .init(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                    .frame(width: 6, height: 11)
             }
+            .padding(.vertical, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityIdentifier("measureShot")
+        .accessibilityIdentifier(id)
     }
 
     private func roundRow(_ round: SavedRound) -> some View {
