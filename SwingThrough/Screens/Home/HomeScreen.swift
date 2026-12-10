@@ -64,6 +64,13 @@ struct HomeScreen: View {
                         swingList.padding(.top, swings.count >= 2 ? 28 : 16)
                     }
 
+                    // The primary action stays next to the swings; the other places to go
+                    // follow it, so adding one never pushes recording further down.
+                    PrimaryButton("Record a swing", action: onRecord)
+                        .padding(.top, 26)
+
+                    importButton.padding(.top, 12)
+
                     VStack(spacing: 0) {
                         if !swings.isEmpty {
                             navigationRow("Progress", caption: "Trends by club", identifier: "progress", action: onProgress)
@@ -72,12 +79,7 @@ struct HomeScreen: View {
                                       identifier: "rounds", action: onRounds)
                         drillsRow
                     }
-                    .padding(.top, 26)
-
-                    PrimaryButton("Record a swing", action: onRecord)
-                        .padding(.top, 26)
-
-                    importButton.padding(.top, 12)
+                    .padding(.top, 28)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 22)
