@@ -47,7 +47,11 @@ final class AccuracyRegressionTests: XCTestCase {
                 // Trustworthy (orientation-independent) metrics only — the turn family is
                 // withheld on this clip and the harness skips withheld values anyway.
                 "Tempo": 1.7...3.0,
-                "Spine Angle": 33...48,
+                // The GitHub macos-26 runner (virtualized, `swift test`) reads 30.52° here,
+                // on the base branch too (2026-12-10), where the annotation host read
+                // inside 33–48. Same code, different Vision build: host variance, so the
+                // floor carries the usual margin below the lowest observed reading.
+                "Spine Angle": 28...48,
                 "Spine Angle Change at Impact": 18...34,
                 "Pelvis Thrust at Impact": 0.8...2.8,
             ],

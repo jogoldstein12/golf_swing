@@ -99,7 +99,7 @@ them fully.
 
 | Fixture ID | Provenance | View | Club | FPS | Expected checkpoints | Metric tolerances | Known limitations |
 |---|---|---|---|---:|---|---|---|
-| bundled-sample | Illustrative fixture; production-report provenance pending | DTL | 7 Iron | 25 | P1 1.0–2.0s · P4 2.5–3.4s · P7 3.2–4.0s · P10 4.5–5.8s | Tempo 1.7–3.0 · Spine Angle 33–48° · Spine Angle Change 18–34° · Pelvis Thrust 0.8–2.8in | Degenerate 3D yaw; turn family withheld and score `insufficientData` (A0 gate). Only orientation-INDEPENDENT metrics are pinned — the withheld turn family is not. |
+| bundled-sample | Illustrative fixture; production-report provenance pending | DTL | 7 Iron | 25 | P1 1.0–2.0s · P4 2.5–3.4s · P7 3.2–4.0s · P10 4.5–5.8s | Tempo 1.7–3.0 · Spine Angle 28–48° · Spine Angle Change 18–34° · Pelvis Thrust 0.8–2.8in | Degenerate 3D yaw; turn family withheld and score `insufficientData` (A0 gate). Only orientation-INDEPENDENT metrics are pinned — the withheld turn family is not. |
 
 **WS-D annotation note (2026-07-05):** this fixture was annotated by running the current
 pipeline (`swingctl analyze`) on the committed clip and hand-setting windows around the
@@ -108,6 +108,16 @@ positive validation of the trustworthy (tempo/posture) metrics *and* confirms th
 withholding of the untrustworthy turn family in a single fixture. A clean swing that
 scores `.available` end-to-end remains desirable future footage (private/consented), but
 is intentionally not committed here (16 MB, externally sourced).
+
+**CI host reading (2026-12-10):** the GitHub `macos-26` runner (virtualized, `swift test`)
+decodes this clip and reads spine angle at address as **30.52°**, below the original
+33° floor. The base branch reads the identical value on that runner, so it is the host's
+Vision build and not a pipeline change; the window's floor moved to 28° to carry the same
+margin below the lowest observed reading. Two things follow. The stated ±3° for spine
+angle describes repeatability on one device, not agreement between Vision builds, which
+this reading shows can differ by more than that. And when the package job fails on a
+pull request, CI now reruns this fixture on the base branch, so a host shift can be told
+apart from a regression in one look at the log.
 
 ### A0 gate (bundled-sample)
 
