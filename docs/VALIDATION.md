@@ -214,3 +214,30 @@ against footage, compare against a full-FPS run for the same clip: run `swingctl
 on the fixture and diff the report against a full-rate pass. Keep the bounded rates only
 where the A/B metric deltas stay inside the tolerance windows above. Record the A/B deltas
 in a device-run row when footage is available.
+
+### Round arithmetic and shot distance
+
+The on-course numbers are arithmetic on what the golfer types, so they are validated by
+worked examples rather than footage (`HandicapTests`, `RoundLogTests`):
+
+- **Course and playing handicap** — index × slope / 113 + (course rating − par), rounded
+  half up; a 9-hole card takes half the index against the 9-hole rating. With no rating
+  entered the course is treated as neutral and the scorecard says so.
+- **Stroke allocation** — by stroke index, wrapping past 18 for handicaps above 18 and
+  giving strokes back from the easiest hole for a plus handicap.
+- **Hole maximum** — net double bogey with a handicap, par + 5 without one (Rule 3.1).
+- **Score differential** — (113 / slope) × (adjusted gross − course rating − PCC), to one
+  decimal; only for a complete 18 holes on a rated tee.
+- **Index estimate** — the lowest-N-of-the-latest-20 table with its small-sample
+  adjustments (Rule 5.2a), capped at 54.0.
+
+Not reproduced, and said so wherever the figure is shown: the daily playing-conditions
+calculation (accepted as an input, default 0), the soft and hard caps, exceptional-score
+reductions, and expected-score treatment of 9-hole rounds. The figure is an estimate for
+the golfer's own tracking, not an official Handicap Index.
+
+**Shot distance** is the great-circle distance between two phone GPS fixes. Each fix
+carries the horizontal accuracy radius the phone reports; the reading's ± is the root sum
+of the two. A fix looser than 12 m is not measured from: the screen says how loose it is
+and shows no number. This has not been checked against a laser or a surveyed distance on
+a course — the geometry is unit-tested, the error model is the phone's own.
