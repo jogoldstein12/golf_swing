@@ -11,6 +11,7 @@ struct AnalysisScreen: View {
     /// PlaneOverlay (drawn in the hero card) and CoachingCanvas's toggle button below it,
     /// so the two views can never disagree about what's drawn.
     @State private var showAdvancedOverlay = false
+    @State private var showShare = false
     var onBack: (() -> Void)? = nil
     var onRecord: () -> Void = {}
     /// Open the drill-detail (practice loop) page for a goal. Wired by RootView.
@@ -108,8 +109,7 @@ struct AnalysisScreen: View {
                     Hairline().padding(.top, 32)
                         .id("metrics")
 
-                    MetricsSection(report: model.report, priorReport: priorReport)
-                        .padding(.top, 8)
+                    MetricsSection(report: model.report, priorReport: priorReport, history: clubHistory)
 
                     PowerSequenceSection(sequence: model.report.sequence)
                         .padding(.top, 8)
@@ -166,7 +166,24 @@ struct AnalysisScreen: View {
             }
             Spacer()
             MicroLabel(model.report.club, color: .ink70)
-            Circle().fill(Color.ink).frame(width: 26, height: 26)
+            Button {
+                showShare = true
+            } label: {
+                ShareGlyph()
+                    .stroke(Color.ink70, style: .init(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    .frame(width: 12, height: 13)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Share this swing")
+            .accessibilityIdentifier("shareSwing")
+        }
+        .sheet(isPresented: $showShare) {
+            ShareCardSheet(content: ShareCardContent.make(
+                report: model.report,
+                dateText: model.report.date.formatted(.dateTime.day().month(.wide).year())))
         }
     }
 

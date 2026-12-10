@@ -28,6 +28,38 @@ enum DemoData {
         return (provisional(), videoURL, size)
     }
 
+    // MARK: - Dev history (ST_SCREEN=progress)
+
+    /// Six sample-derived swings whose plane settles and whose turn stays in range, so the
+    /// progress screen can be screenshot and UI-tested without real captures. Dev-only:
+    /// never inserted into the gallery.
+    static func progressHistory() -> [SwingReport] {
+        guard var base = load()?.report else { return [] }
+        base.frames = []
+        let plane: [Double] = [7.4, 6.8, 6.1, 4.9, 4.4, 4.2]
+        let turn: [Double] = [88, 91, 90, 93, 92, 92]
+        let tempo: [Double] = [2.3, 2.5, 2.8, 2.9, 3.0, 3.1]
+        let totals = [71, 74, 77, 81, 84, 86]
+        return plane.indices.map { i in
+            var report = base
+            report.id = UUID()
+            report.date = base.date.addingTimeInterval(Double(i - plane.count + 1) * 3 * 86_400)
+            report.metrics = base.metrics.map { metric in
+                var metric = metric
+                if metric.metricID == .swingPlaneP5 {
+                    metric.value = plane[i]
+                } else if metric.metricID == .shoulderTurnP4 {
+                    metric.value = turn[i]
+                } else if metric.metricID == .tempoRatio {
+                    metric.value = tempo[i]
+                }
+                return metric
+            }
+            report.score = SwingScore(total: totals[i], components: base.score.components)
+            return report
+        }
+    }
+
     // MARK: - Provisional (pre-pipeline) report
 
     private static func provisional() -> SwingReport {
@@ -70,13 +102,26 @@ enum DemoData {
             .init(segment: .club, time: 0.38, peakDegPerSec: 2100),
         ])
 
+        // Catalog-shaped, like the real pipeline's output: stable ids, the documented ±,
+        // and values that agree with the plane analysis, markers and goals above/below.
+        func measured(_ id: MetricID, _ value: Double) -> MetricValue? {
+            guard let def = MetricCatalog.definition(id) else { return nil }
+            return MetricValue(
+                def, value: value,
+                quality: MeasurementQuality(confidence: 0.9, coverage: 0.95, provenance: .measured),
+                error: def.tolerance.map { MeasurementError(plusMinus: $0, basis: .validationTolerance) })
+        }
         let metrics: [MetricValue] = [
-            .init(label: "Swing Plane", value: 56, unit: "°", ideal: 52...62, display: 38...78),
-            .init(label: "Tempo", value: 3.1, unit: ":1", ideal: 2.7...3.3, display: 1.5...4.5),
-            .init(label: "Shoulder Turn", value: 92, unit: "°", ideal: 85...105, display: 40...120),
-            .init(label: "Hip Turn", value: 46, unit: "°", ideal: 38...55, display: 20...80),
-            .init(label: "Spine Angle", value: 34, unit: "°", ideal: 28...40, display: 10...60),
-        ]
+            measured(.swingPlaneP5, 4.2),
+            measured(.tempoRatio, 3.1),
+            measured(.shoulderTurnP4, 92),
+            measured(.hipTurnP4, 46),
+            measured(.spineAngleP1, 34),
+            measured(.spineAngleChangeP7, 3.1),
+            measured(.pelvisSwayMax, 0.8),
+            measured(.pelvisThrustP7, 2.0),
+            measured(.xFactorP5, 44),
+        ].compactMap { $0 }
 
         let markers: [SwingMarker] = [
             .init(id: "a1", position: .p1, joint: .spine, kind: .good, title: "Athletic posture",
@@ -96,11 +141,12 @@ enum DemoData {
         ]
 
         let score = SwingScore(total: 86, components: [
-            .init(label: "Sequence", score: 0.88, weight: 0.30),
-            .init(label: "Plane", score: 0.78, weight: 0.25),
-            .init(label: "Rotation", score: 0.94, weight: 0.20),
-            .init(label: "Posture", score: 0.82, weight: 0.15),
-            .init(label: "Tempo", score: 0.97, weight: 0.10),
+            .init(label: "Sequence", score: 0.88, weight: 0.30, metricIDs: []),
+            .init(label: "Plane", score: 0.78, weight: 0.25, metricIDs: [.swingPlaneP5]),
+            .init(label: "Turn / 6DOF", score: 0.94, weight: 0.20, metricIDs: [.shoulderTurnP4, .hipTurnP4, .xFactorP5]),
+            .init(label: "Posture", score: 0.82, weight: 0.15,
+                  metricIDs: [.spineAngleP1, .spineAngleChangeP7, .pelvisSwayMax, .pelvisThrustP7]),
+            .init(label: "Tempo", score: 0.97, weight: 0.10, metricIDs: [.tempoRatio]),
         ])
 
         let coaching = CoachingPlan(
@@ -109,15 +155,17 @@ enum DemoData {
                 .init(priority: 1, title: "Shallow the shaft in transition",
                       detail: "Your one swing-changer. Feel the trail elbow lead down in front of the hip as the pelvis opens — this drops the club under your steep line and delivers it on plane, squaring the face sooner.",
                       metricLabel: "Swing plane at P5", current: "+4.2° steep", target: "±1.5°",
-                      drill: "Pump drill", drillDetail: "Pause at the top, drop hands to trail pocket, then fire."),
+                      drill: "Pump drill", drillDetail: "Pause at the top, drop hands to trail pocket, then fire.",
+                      metricID: .swingPlaneP5),
                 .init(priority: 2, title: "Sequence hips before arms",
                       detail: "The downswing should unload from the ground up: pelvis, then torso, then arms, then club. Right now the arms fire a touch early — sequencing them last recovers speed and consistency.",
                       metricLabel: "Kinematic sequence", current: "Arms early", target: "Pelvis-led",
                       drill: "Step-change drill", drillDetail: "Small lead-foot step to start the downswing."),
                 .init(priority: 3, title: "Hold your spine angle",
                       detail: "Keep the pelvis back through impact instead of thrusting toward the ball. Maintaining posture keeps the low point consistent and takes the steepness out of the strike.",
-                      metricLabel: "Chest thrust at P7", current: "+2.0 in", target: "±0.5 in",
-                      drill: "Chair drill", drillDetail: "Brush your seat against a chair back through impact."),
+                      metricLabel: "Pelvis thrust at P7", current: "2.0 in", target: "under 1.5 in",
+                      drill: "Chair drill", drillDetail: "Brush your seat against a chair back through impact.",
+                      metricID: .pelvisThrustP7),
             ],
             source: .rules
         )

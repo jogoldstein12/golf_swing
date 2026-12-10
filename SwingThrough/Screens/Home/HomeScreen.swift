@@ -33,6 +33,7 @@ struct HomeScreen: View {
     var onImport: (URL) -> Void = { _ in }
     var onOpen: (SwingRecord) -> Void = { _ in }
     var onDrills: () -> Void = {}
+    var onProgress: () -> Void = {}
     var onRetryDraft: (UUID) -> Void = { _ in }
     var onDiscardDraft: (UUID) -> Void = { _ in }
 
@@ -62,7 +63,13 @@ struct HomeScreen: View {
                         swingList.padding(.top, swings.count >= 2 ? 28 : 16)
                     }
 
-                    drillsRow.padding(.top, 26)
+                    VStack(spacing: 0) {
+                        if !swings.isEmpty {
+                            navigationRow("Progress", caption: "Trends by club", identifier: "progress", action: onProgress)
+                        }
+                        drillsRow
+                    }
+                    .padding(.top, 26)
 
                     PrimaryButton("Record a swing", action: onRecord)
                         .padding(.top, 26)
@@ -268,15 +275,24 @@ struct HomeScreen: View {
     }
 
     private var drillsRow: some View {
-        Button(action: onDrills) {
+        VStack(spacing: 0) {
+            navigationRow("Drill library", caption: "Keyed to your faults", identifier: "drills", action: onDrills)
+            Hairline()
+        }
+    }
+
+    /// A hairline-topped row that pushes another screen.
+    private func navigationRow(_ title: String, caption: String, identifier: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             VStack(spacing: 0) {
                 Hairline()
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Drill library")
+                        Text(title)
                             .font(Type.display(19))
                             .foregroundStyle(Color.ink)
-                        MicroLabel("Keyed to your faults", color: .ink45, size: 9)
+                        MicroLabel(caption, color: .ink45, size: 9)
                     }
                     Spacer()
                     ChevronGlyph()
@@ -284,12 +300,11 @@ struct HomeScreen: View {
                         .frame(width: 6, height: 11)
                 }
                 .padding(.vertical, 16)
-                Hairline()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityIdentifier("drills")
+        .accessibilityIdentifier(identifier)
     }
 
     private var emptyState: some View {

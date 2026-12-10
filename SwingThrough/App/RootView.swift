@@ -1,6 +1,6 @@
 // App root: Home (gallery) → Analysis, with capture as a full-screen cover and the
 // analyzing run bridging the two. Dev routing via env vars lets any surface be
-// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing,
+// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress,
 // ST_POS=p1..p10, ST_SCROLL=metrics|bottom.
 import SwiftData
 import SwiftUI
@@ -10,7 +10,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \SwingRecord.date, order: .reverse) private var swings: [SwingRecord]
 
-    enum Route: Hashable { case drills }
+    enum Route: Hashable { case drills, progress }
 
     /// A goal handed off to the drill-detail (practice loop) page, carrying the swing's
     /// club + view so the pinned focus is scoped correctly. CoachGoal isn't Hashable, so
@@ -68,6 +68,7 @@ struct RootView: View {
         case "analysis": demoAnalysisView
         case "settings": SettingsSheet()
         case "drills": DrillsScreen()
+        case "progress": ProgressScreen(previewReports: DemoData.progressHistory())
         case "analyzing": AnalyzingScreen(progress: 0.55, phase: "Measuring plane and sequence")
         case "analysisLowConf": lowConfidenceAnalysisView
         default:
@@ -86,6 +87,7 @@ struct RootView: View {
                 onImport: { presentSetup(for: $0, suggestedView: .downTheLine) },
                 onOpen: { path.append($0) },
                 onDrills: { path.append(Route.drills) },
+                onProgress: { path.append(Route.progress) },
                 onRetryDraft: retry,
                 onDiscardDraft: confirmDiscard
             )
@@ -115,6 +117,10 @@ struct RootView: View {
                 switch route {
                 case .drills:
                     DrillsScreen(onBack: { path.removeLast() })
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar(.hidden, for: .navigationBar)
+                case .progress:
+                    ProgressScreen(onBack: { path.removeLast() })
                         .navigationBarBackButtonHidden(true)
                         .toolbar(.hidden, for: .navigationBar)
                 }
