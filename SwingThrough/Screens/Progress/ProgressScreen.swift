@@ -22,6 +22,7 @@ struct ProgressScreen: View {
         let summary = self.summary
         ZStack {
             Color.bone.grain().ignoresSafeArea()
+            StatusBarScrim().zIndex(1)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     header

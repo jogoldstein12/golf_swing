@@ -94,6 +94,7 @@ struct ContactSheetView: View {
     var body: some View {
         let rows = ContactSheetLayout.rows(for: content.frames.count)
         let stillHeight = ContactSheetLayout.stillHeight(aspect: aspect)
+        let cellHeight = ContactSheetLayout.cellHeight(aspect: aspect)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
@@ -117,17 +118,15 @@ struct ContactSheetView: View {
                             let index = row * ContactSheetLayout.columns + column
                             if index < content.frames.count {
                                 let frame = content.frames[index]
-                                VStack(alignment: .leading, spacing: 8) {
+                                VStack(alignment: .leading, spacing: ContactSheetLayout.captionGap) {
                                     KeyFrameStill(image: stills[frame.id])
                                         .frame(width: ContactSheetLayout.cellWidth, height: stillHeight)
                                     KeyFrameCaption(frame: frame)
                                 }
-                                .frame(width: ContactSheetLayout.cellWidth,
-                                       height: stillHeight + ContactSheetLayout.captionHeight, alignment: .top)
+                                .frame(width: ContactSheetLayout.cellWidth, height: cellHeight, alignment: .top)
                             } else {
                                 Color.clear
-                                    .frame(width: ContactSheetLayout.cellWidth,
-                                           height: stillHeight + ContactSheetLayout.captionHeight)
+                                    .frame(width: ContactSheetLayout.cellWidth, height: cellHeight)
                             }
                         }
                     }
@@ -220,8 +219,9 @@ struct KeyFramesSheet: View {
                             .padding(.top, 20)
                         }
 
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
-                                  alignment: .leading, spacing: 18) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top),
+                                            GridItem(.flexible(), alignment: .top)],
+                                  alignment: .leading, spacing: 22) {
                             ForEach(content.frames) { frame in
                                 cell(frame)
                             }

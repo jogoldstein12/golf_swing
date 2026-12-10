@@ -98,7 +98,8 @@ final class KeyFrameContentTests: XCTestCase {
         // A 9:16 portrait clip: stills are 152 × 270.
         XCTAssertEqual(ContactSheetLayout.stillHeight(aspect: 9.0 / 16.0), 270)
         // 2 rows: 44 + 74 + 2 × (270 + 62) + 12 + 40
-        XCTAssertEqual(ContactSheetLayout.height(count: 4, aspect: 9.0 / 16.0), 834)
+        XCTAssertEqual(ContactSheetLayout.cellHeight(aspect: 9.0 / 16.0), 340, "still, gap and caption")
+        XCTAssertEqual(ContactSheetLayout.height(count: 4, aspect: 9.0 / 16.0), 850)
         // Degenerate aspects are clamped rather than producing a sliver or a tower.
         XCTAssertEqual(ContactSheetLayout.stillHeight(aspect: 0), 270)
         XCTAssertEqual(ContactSheetLayout.stillHeight(aspect: 10), 80)

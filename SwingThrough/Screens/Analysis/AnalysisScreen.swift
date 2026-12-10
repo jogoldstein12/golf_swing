@@ -27,6 +27,7 @@ struct AnalysisScreen: View {
     var body: some View {
         ZStack {
             Color.bone.grain().ignoresSafeArea()
+            StatusBarScrim().zIndex(1)
             ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {

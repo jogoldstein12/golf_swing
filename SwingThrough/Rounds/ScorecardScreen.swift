@@ -23,6 +23,7 @@ struct ScorecardScreen: View {
     var body: some View {
         ZStack {
             Color.bone.grain().ignoresSafeArea()
+            StatusBarScrim().zIndex(1)
             if let round = store.round(roundID) {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {

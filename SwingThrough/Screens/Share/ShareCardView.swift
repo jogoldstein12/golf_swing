@@ -4,7 +4,8 @@
 import SwiftUI
 import SwingKit
 
-/// The card itself, at a fixed 4:5 portrait size so the rendered image is deterministic.
+/// The card itself: a fixed width, and 4:5 portrait unless its content needs more height
+/// (a long headline over four readings), in which case it grows rather than clip.
 struct ShareCardView: View {
     let content: ShareCardContent
 
@@ -87,7 +88,9 @@ struct ShareCardView: View {
                 .padding(.top, 8)
         }
         .padding(26)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .frame(width: Self.size.width, alignment: .topLeading)
+        .frame(minHeight: Self.size.height, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color.bone)
     }
 
@@ -106,6 +109,8 @@ struct ShareCardSheet: View {
     let content: ShareCardContent
     @Environment(\.dismiss) private var dismiss
     @State private var rendered: Image?
+    /// Rendered width / height, so the preview holds its shape while it scales to fit.
+    @State private var renderedAspect: CGFloat = ShareCardView.size.width / ShareCardView.size.height
 
     var body: some View {
         ZStack {
@@ -129,11 +134,20 @@ struct ShareCardSheet: View {
 
                 Spacer(minLength: 16)
 
-                ShareCardView(content: content)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                // The preview is the rendered image itself, so what is shown is what is shared.
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.bone)
+                    .overlay {
+                        if let rendered {
+                            rendered.resizable().scaledToFill()
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .aspectRatio(renderedAspect, contentMode: .fit)
+                    .frame(maxWidth: ShareCardView.size.width * 0.86)
                     .floatShadowLarge()
-                    .scaleEffect(0.86)
-                    .frame(width: ShareCardView.size.width * 0.86, height: ShareCardView.size.height * 0.86)
+                    // Sized before the spacers around it, or it would get a third of the room.
+                    .layoutPriority(1)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(content.accessibilitySummary)
                     .accessibilityIdentifier("shareCard")
@@ -179,6 +193,7 @@ struct ShareCardSheet: View {
     @MainActor
     private func renderIfNeeded() {
         guard rendered == nil, let image = ShareCardView.render(content) else { return }
+        if image.size.height > 0 { renderedAspect = image.size.width / image.size.height }
         rendered = Image(uiImage: image)
     }
 }

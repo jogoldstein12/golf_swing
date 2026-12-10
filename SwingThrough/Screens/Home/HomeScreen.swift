@@ -41,6 +41,7 @@ struct HomeScreen: View {
     var body: some View {
         ZStack {
             Color.bone.grain().ignoresSafeArea()
+            StatusBarScrim().zIndex(1)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     header
@@ -236,7 +237,7 @@ struct HomeScreen: View {
                 HStack {
                     MicroLabel("Score trend")
                     Spacer()
-                    MicroLabel("Last \(min(swings.count, 12))", color: .ink25)
+                    MicroLabel("Last \(min(scoredSwings.count, 12))", color: .ink25)
                 }
                 TrendChart(scores: scoredSwings.prefix(12).reversed().map(\.score))
                     .frame(height: 88)
@@ -524,10 +525,12 @@ struct TrendChart: View {
             guard !scores.isEmpty else { return }
             let lo = Double(min(scores.min() ?? 0, 60))
             let hi = Double(max(scores.max() ?? 100, 90))
-            let xStep = scores.count > 1 ? size.width / CGFloat(scores.count - 1) : 0
+            // Inset by the latest dot's halo so the first and last points aren't clipped.
+            let inset: CGFloat = 8
+            let xStep = scores.count > 1 ? (size.width - 2 * inset) / CGFloat(scores.count - 1) : 0
             func pt(_ i: Int) -> CGPoint {
                 let t = (Double(scores[i]) - lo) / max(hi - lo, 1)
-                let x = scores.count > 1 ? CGFloat(i) * xStep : size.width / 2
+                let x = scores.count > 1 ? inset + CGFloat(i) * xStep : size.width / 2
                 return CGPoint(x: x, y: size.height * (1 - 0.15 - 0.7 * t))
             }
 

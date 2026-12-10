@@ -107,6 +107,8 @@ enum ContactSheetLayout {
     static let footerHeight: Double = 40
     /// Caption block under each still: name line plus up to two reading lines.
     static let captionHeight: Double = 62
+    /// Space between a still and its caption.
+    static let captionGap: Double = 8
 
     static var cellWidth: Double { (width - 2 * padding - Double(columns - 1) * spacing) / Double(columns) }
 
@@ -119,10 +121,15 @@ enum ContactSheetLayout {
         return (cellWidth / safe).rounded()
     }
 
+    /// One cell: the still, the gap, the caption.
+    static func cellHeight(aspect: Double) -> Double {
+        stillHeight(aspect: aspect) + captionGap + captionHeight
+    }
+
     static func height(count: Int, aspect: Double) -> Double {
         let rows = Double(rows(for: count))
         guard rows > 0 else { return headerHeight + footerHeight + 2 * padding }
-        return 2 * padding + headerHeight + rows * (stillHeight(aspect: aspect) + captionHeight)
+        return 2 * padding + headerHeight + rows * cellHeight(aspect: aspect)
             + (rows - 1) * spacing + footerHeight
     }
 }
