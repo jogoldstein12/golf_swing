@@ -4,7 +4,7 @@
 // same swing model — since it isn't limited to a fixed catalog.
 import Foundation
 
-public struct Drill: Sendable {
+public struct Drill: Codable, Equatable, Sendable {
     public let name: String
     public let detail: String
 }
