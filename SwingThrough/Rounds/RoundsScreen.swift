@@ -1,7 +1,21 @@
 // On the course: the handicap estimate, a way to start a round, see your game across
 // rounds or measure a shot, and the rounds played. Words and numbers come from RoundLog (pure, tested).
+import CoreTransferable
 import SwiftUI
 import SwingKit
+import UniformTypeIdentifiers
+
+/// The rounds spreadsheet handed to the share sheet (RoundExport builds the text).
+struct RoundsFile: Transferable {
+    let csv: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { file in
+            Data(file.csv.utf8)
+        }
+        .suggestedFileName(RoundExport.fileName)
+    }
+}
 
 struct RoundsScreen: View {
     let store: RoundStore
@@ -67,6 +81,10 @@ struct RoundsScreen: View {
                             if index > 0 { Hairline() }
                             roundRow(round)
                         }
+                    }
+
+                    if RoundExport.holeCount(store.rounds) > 0 {
+                        exportRow.padding(.top, 26)
                     }
 
                     if store.foundUnreadableFile {
@@ -242,6 +260,30 @@ struct RoundsScreen: View {
                 pendingDelete = round.id
                 showDeleteConfirmation = true
             }
+        }
+    }
+
+    /// Your rounds as a spreadsheet file, through the system share sheet.
+    private var exportRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ShareLink(item: RoundsFile(csv: RoundExport.csv(store.rounds)),
+                      preview: SharePreview("Swing Through rounds")) {
+                HStack(spacing: 9) {
+                    ShareGlyph()
+                        .stroke(Color.ink70, style: .init(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                        .frame(width: 11, height: 12)
+                    MicroLabel("Export rounds as a spreadsheet", color: .ink70)
+                }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityIdentifier("exportRounds")
+            Text("One row per hole, exactly as you entered it. It leaves the phone only if you share it.")
+                .font(Type.ui(11.5))
+                .lineSpacing(3)
+                .foregroundStyle(Color.ink45)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

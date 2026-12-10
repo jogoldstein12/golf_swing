@@ -39,6 +39,7 @@ final class RoundsUITests: XCTestCase {
         XCTAssertTrue(element("handicapValue", in: app).waitForExistence(timeout: 20),
                       "three complete rated rounds should produce an estimate")
         XCTAssertTrue(app.buttons["roundRow"].firstMatch.exists)
+        XCTAssertTrue(element("exportRounds", in: app).exists, "rounds with holes scored can be exported")
         keepScreenshot("07-rounds", of: app)
 
         app.buttons["startRound"].tap()

@@ -100,6 +100,8 @@ coaches you through what it found, in priority order, grounded in those numbers.
 - **Round card** — a round as one image: the score, then the card hole by hole with
   circles under par and squares over. It holds only the course name, date and scores you
   typed; a part-played nine shows no total.
+- **Rounds export** — every hole you have scored as a spreadsheet file (CSV), one row per
+  hole, from the bottom of the rounds list.
 - **History & drills** — swing gallery with score trend, filtered by club and sorted by
   newest or best score once there is more than one club to choose between; a drill
   library where the drills prescribed for *your* faults lead.
@@ -219,10 +221,10 @@ Long-press a history row to correct club/angle or delete that swing; Settings in
 confirmed “Delete all local swing data” action. Debug diagnostics contain timings and
 stable categories, never media, pose coordinates, coaching text, or file paths.
 
-Nothing is uploaded automatically. Three things can leave the phone, each only through the
+Nothing is uploaded automatically. Four things can leave the phone, each only through the
 system share sheet when you choose to: the swing share card (numbers only), the round card
-(the course name, date and scores you typed), and the key-frames image, which is the one
-export that contains stills from your video.
+and the rounds spreadsheet (the course names, dates and scores you typed), and the
+key-frames image, which is the one export that contains stills from your video.
 
 Rounds are one JSON file in the app's Application Support folder, separate from the swing
 library; a file that can't be read is set aside rather than overwritten. Location is
