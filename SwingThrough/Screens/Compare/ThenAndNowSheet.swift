@@ -136,6 +136,7 @@ struct ThenAndNowSheet: View {
                 .padding(.top, 22)
                 .padding(.bottom, 44)
             }
+            StatusBarScrim(grain: false).zIndex(1)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("thenAndNowSheet")

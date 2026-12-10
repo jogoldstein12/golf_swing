@@ -255,34 +255,47 @@ struct GameStatsScreen: View {
 
     // MARK: - Tiles
 
+    /// Two tiles to a row. Each row is as tall as its taller tile, so a detail line that
+    /// wraps in one tile never leaves its neighbour ending a few points short.
     private func tileGrid(_ tiles: [GameSummary.Tile]) -> some View {
-        let columns = [GridItem(.flexible(), spacing: 12, alignment: .top),
-                       GridItem(.flexible(), spacing: 12, alignment: .top)]
-        return LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(tiles) { tile in
-                VStack(alignment: .leading, spacing: 8) {
-                    MicroLabel(tile.label, color: .ink45, size: 9)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(tile.value ?? "–")
-                        .font(Type.display(34))
-                        .foregroundStyle(tile.value == nil ? Color.ink25 : Color.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(tile.detail)
-                        .font(Type.ui(12))
-                        .lineSpacing(2.5)
-                        .foregroundStyle(Color.ink45)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if tile.early { earlyTag }
+        let rows = stride(from: 0, to: tiles.count, by: 2).map { Array(tiles[$0..<min($0 + 2, tiles.count)]) }
+        return VStack(spacing: 12) {
+            ForEach(rows.indices, id: \.self) { index in
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(rows[index]) { tile in
+                        self.tile(tile)
+                    }
+                    if rows[index].count == 1 {
+                        Color.clear.frame(maxWidth: .infinity).frame(height: 1)
+                    }
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Color.paper))
-                .floatShadow()
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("gameTile_\(tile.id)")
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func tile(_ tile: GameSummary.Tile) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MicroLabel(tile.label, color: .ink45, size: 9)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(tile.value ?? "–")
+                .font(Type.display(34))
+                .foregroundStyle(tile.value == nil ? Color.ink25 : Color.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(tile.detail)
+                .font(Type.ui(12))
+                .lineSpacing(2.5)
+                .foregroundStyle(Color.ink45)
+                .fixedSize(horizontal: false, vertical: true)
+            if tile.early { earlyTag }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 138, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Color.paper))
+        .floatShadow()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("gameTile_\(tile.id)")
     }
 
     // MARK: - By par

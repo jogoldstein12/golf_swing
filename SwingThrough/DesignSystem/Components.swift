@@ -69,13 +69,21 @@ public struct Hairline: View {
 /// nothing is scrolled) so scrolled content passes under it instead of colliding with
 /// the clock. Sits in a screen's root ZStack, above the scroll
 /// view: `StatusBarScrim().zIndex(1)`.
+/// Pass `grain: false` over a plain bone canvas (the sheets), where grain would show a seam.
 public struct StatusBarScrim: View {
-    public init() {}
+    private let grain: Bool
+    public init(grain: Bool = true) { self.grain = grain }
     public var body: some View {
         VStack(spacing: 0) {
             Color.clear
                 .frame(height: 0)
-                .background { Color.bone.grain().ignoresSafeArea(edges: .top) }
+                .background {
+                    if grain {
+                        Color.bone.grain().ignoresSafeArea(edges: .top)
+                    } else {
+                        Color.bone.ignoresSafeArea(edges: .top)
+                    }
+                }
             Spacer(minLength: 0)
         }
         .allowsHitTesting(false)
