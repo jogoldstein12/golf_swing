@@ -66,6 +66,12 @@ coaches you through what it found, in priority order, grounded in those numbers.
 - **Progress** — per club and camera view: score trend, the recurring pattern and what is
   holding up in words, and every measurement as a sparkline against its ideal band. A
   measurement is only called improving or slipping when the shift is larger than its ±.
+- **Then and now** — once a club and camera view has an earlier swing, the analysis
+  offers a side-by-side: stills from both videos at the same checkpoints, the two scores,
+  and every measurement taken in both. A change is called better or worse only when it is
+  bigger than the two measurements' errors combined; anything smaller is listed as no real
+  change, whichever way it points. A measurement withheld in either swing is not compared.
+  It has no export.
 - **Share card** — one swing as a single designed image (score, headline, four readings,
   the checks tally). Image only: it is built from the report's numbers, so the video, the
   pose tracks and location cannot end up in it.
@@ -82,6 +88,18 @@ coaches you through what it found, in priority order, grounded in those numbers.
   database: you type the rating and slope printed on your scorecard, or leave them blank
   and just keep score. Shot distance carries its GPS ± and is withheld when the position
   is too loose to measure from.
+- **Your game** — what your saved rounds add up to: scoring average and trend over
+  complete 18-hole rounds, fairways hit and which side the misses go, greens in
+  regulation, scrambling, putts a round and three-putts, scoring by par, how holes finish,
+  and where strokes go per 18 holes (holes past bogey, three-putts, penalties). Every
+  figure is a count or an average of what you entered (`GameStatistics` in SwingKit);
+  there are no strokes-gained numbers, because a scorecard has no shot distances. A figure
+  with nothing behind it shows a dash and what to record, small samples are marked as an
+  early read, and a miss side or a costliest par is only named once there is enough to go
+  on. Narrow it to your last five rounds once you have more than five.
+- **Round card** — a round as one image: the score, then the card hole by hole with
+  circles under par and squares over. It holds only the course name, date and scores you
+  typed; a part-played nine shows no total.
 - **History & drills** — swing gallery with score trend, filtered by club and sorted by
   newest or best score once there is more than one club to choose between; a drill
   library where the drills prescribed for *your* faults lead.
@@ -168,10 +186,10 @@ app uses. Everything runs on the Mac; no video or report is uploaded by the serv
 claude mcp add swing-through -- "$PWD/.build/release/swingctl" mcp
 ```
 
-Thirteen tools: `analyze_swing` (video → report JSON on disk), `get_swing_summary`,
+Fourteen tools: `analyze_swing` (video → report JSON on disk), `get_swing_summary`,
 `get_swing_findings`, `get_coaching_plan`, `compare_swings`, `list_metrics`,
 `explain_metric`, `get_pro_reference`, and the on-course arithmetic (`course_handicap`,
-`score_round`, `handicap_index`, `shot_distance`, `recommend_tees`). Withheld metrics come
+`score_round`, `game_stats`, `handicap_index`, `shot_distance`, `recommend_tees`). Withheld metrics come
 back as `null` with the reason, never as a number; an unavailable score has a `null`
 total. The server and every tool except the Vision-backed `analyze_swing` are covered by
 `SwingAgentTests`, which run anywhere `swift test` does.
@@ -201,9 +219,10 @@ Long-press a history row to correct club/angle or delete that swing; Settings in
 confirmed “Delete all local swing data” action. Debug diagnostics contain timings and
 stable categories, never media, pose coordinates, coaching text, or file paths.
 
-Nothing is uploaded automatically. Two things can leave the phone, both only through the
-system share sheet when you choose to: the share card (numbers only) and the key-frames
-image, which is the one export that contains stills from your video.
+Nothing is uploaded automatically. Three things can leave the phone, each only through the
+system share sheet when you choose to: the swing share card (numbers only), the round card
+(the course name, date and scores you typed), and the key-frames image, which is the one
+export that contains stills from your video.
 
 Rounds are one JSON file in the app's Application Support folder, separate from the swing
 library; a file that can't be read is set aside rather than overwritten. Location is
@@ -239,7 +258,7 @@ verified frame-by-frame from screen recordings (see `SwingThroughUITests/DriveTe
   few yards in the open and worse under trees. It needs a device; the Simulator shows a
   canned reading only under `ST_SCREEN=shot`.
 - **The new screens have been reviewed from Simulator screenshots, not on a device.** CI
-  keeps a screenshot of each and renders the two shareable images; those were looked
+  keeps a screenshot of each and renders the shareable images; those were looked
   through and the problems found were fixed. Motion and feel on real hardware still need
   a pass.
 - Real-device testing (camera formats, thresholds against live golfers, thermal/perf)
@@ -252,8 +271,6 @@ verified frame-by-frame from screen recordings (see `SwingThroughUITests/DriveTe
   (`SwingReport.fused` exists in SwingKit; needs the flow + gallery pairing UX).
 - Real-device field pass: verify the fixed 1080p60-class capture profile, detector
   thresholds against live swings, battery/thermal behavior, and capture haptics.
-- Onboarding: first-run camera-setup walkthrough (height, distance, angle) with the
-  live checklist.
 - Share card and key-frame sheet follow-ups: per-platform image sizes.
 
 **Mid-term**

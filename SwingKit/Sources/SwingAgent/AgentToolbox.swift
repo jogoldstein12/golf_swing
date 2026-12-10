@@ -27,7 +27,7 @@ public enum AgentToolbox {
         var tools: [AgentTool] = []
         if let analyze { tools.append(analyzeSwing(analyze)) }
         tools += [swingSummary, swingFindings, coachingPlan, compareSwings, listMetrics, explainMetric,
-                  proReference, courseHandicap, scoreRound, handicapIndex, shotDistance, recommendTees]
+                  proReference, courseHandicap, scoreRound, gameStats, handicapIndex, shotDistance, recommendTees]
         return tools
     }
 
@@ -306,27 +306,23 @@ public enum AgentToolbox {
         ]
     }
 
-    static let scoreRound = AgentTool(
-        name: "score_round", title: "Score a round",
-        description: "Scores a card hole by hole: gross and net totals, Stableford points, strokes received per hole, the handicap-adjusted gross (each hole capped at net double bogey, or at par + 5 when no handicap is given) and, for a complete 18 holes with a course and slope rating, the score differential. Includes greens, fairways and putts where given.",
-        inputSchema: Schema.object([
-            "holes": Schema.array("The card, in the order played.", items: Schema.object([
-                "par": Schema.integer("Par for the hole (3–6)."),
-                "stroke_index": Schema.integer("Stroke index / handicap ranking of the hole, 1 = hardest. Optional; hole order is used if any hole omits it."),
-                "gross": Schema.integer("Strokes taken. Omit or 0 for a hole not played."),
-                "putts": Schema.integer("Putts taken. Optional."),
-                "fairway": Schema.string("Tee shot result on a par 4 or 5. Optional.", oneOf: ["hit", "left", "right"]),
-                "penalties": Schema.integer("Penalty strokes. Optional."),
-            ], required: ["par"])),
-            "handicap": Schema.integer("Course or playing handicap to allocate strokes from (from course_handicap). Optional; omit for gross scoring only. Negative for a plus handicap."),
-            "course_rating": Schema.number("Course Rating, to compute the score differential. Optional."),
-            "slope_rating": Schema.integer("Slope Rating, to compute the score differential. Optional."),
-            "pcc": Schema.number("Playing Conditions Calculation for the day (−1 to +3). Default 0."),
-        ], required: ["holes"])
-    ) { raw in
-        let args = ToolArguments(raw)
-        let holes = try args.array("holes")
-        guard (1...18).contains(holes.count) else { throw ToolError("A card has 1 to 18 holes; got \(holes.count).") }
+    /// One hole of a card, as score_round and game_stats take it.
+    private static let holeSchema = Schema.object([
+        "par": Schema.integer("Par for the hole (3–6)."),
+        "stroke_index": Schema.integer("Stroke index / handicap ranking of the hole, 1 = hardest. Optional; hole order is used if any hole omits it."),
+        "gross": Schema.integer("Strokes taken. Omit or 0 for a hole not played."),
+        "putts": Schema.integer("Putts taken. Optional."),
+        "fairway": Schema.string("Tee shot result on a par 4 or 5. Optional.", oneOf: ["hit", "left", "right"]),
+        "penalties": Schema.integer("Penalty strokes. Optional."),
+    ], required: ["par"])
+
+    /// Reads a card in the order played. `prefix` names the round in error messages when
+    /// there is more than one.
+    private static func parseCard(_ holes: [JSONValue], prefix: String = "")
+        throws -> (card: [HoleSpec], entries: [Int: HoleEntry], usedGivenIndexes: Bool) {
+        guard (1...18).contains(holes.count) else {
+            throw ToolError("\(prefix)A card has 1 to 18 holes; got \(holes.count).")
+        }
         let parsed = holes.map(ToolArguments.init)
         let useGivenIndexes = RoundScoring.hasValidStrokeIndexes(parsed.enumerated().map {
             HoleSpec(number: $0.offset + 1, par: 4, strokeIndex: $0.element.raw["stroke_index"]?.intValue ?? 0)
@@ -336,16 +332,34 @@ public enum AgentToolbox {
         for (offset, hole) in parsed.enumerated() {
             let number = offset + 1
             let par = try hole.integer("par")
-            guard (3...6).contains(par) else { throw ToolError("Hole \(number): par must be 3 to 6.") }
+            guard (3...6).contains(par) else { throw ToolError("\(prefix)Hole \(number): par must be 3 to 6.") }
             card.append(HoleSpec(number: number, par: par,
                                  strokeIndex: useGivenIndexes ? (hole.raw["stroke_index"]?.intValue ?? number) : number))
             guard let gross = try hole.optionalInteger("gross"), gross > 0 else { continue }
-            guard gross <= 30 else { throw ToolError("Hole \(number): a gross score of \(gross) isn't plausible.") }
+            guard gross <= 30 else {
+                throw ToolError("\(prefix)Hole \(number): a gross score of \(gross) isn't plausible.")
+            }
             entries[number] = HoleEntry(
                 gross: gross, putts: try hole.optionalInteger("putts"),
                 fairway: hole.optionalString("fairway").flatMap(FairwayResult.init(rawValue:)),
                 penalties: try hole.optionalInteger("penalties"))
         }
+        return (card, entries, useGivenIndexes)
+    }
+
+    static let scoreRound = AgentTool(
+        name: "score_round", title: "Score a round",
+        description: "Scores a card hole by hole: gross and net totals, Stableford points, strokes received per hole, the handicap-adjusted gross (each hole capped at net double bogey, or at par + 5 when no handicap is given) and, for a complete 18 holes with a course and slope rating, the score differential. Includes greens, fairways and putts where given.",
+        inputSchema: Schema.object([
+            "holes": Schema.array("The card, in the order played.", items: holeSchema),
+            "handicap": Schema.integer("Course or playing handicap to allocate strokes from (from course_handicap). Optional; omit for gross scoring only. Negative for a plus handicap."),
+            "course_rating": Schema.number("Course Rating, to compute the score differential. Optional."),
+            "slope_rating": Schema.integer("Slope Rating, to compute the score differential. Optional."),
+            "pcc": Schema.number("Playing Conditions Calculation for the day (−1 to +3). Default 0."),
+        ], required: ["holes"])
+    ) { raw in
+        let args = ToolArguments(raw)
+        let (card, entries, useGivenIndexes) = try parseCard(try args.array("holes"))
         let handicap = try args.optionalInteger("handicap")
         let round = RoundScoring.score(card: card, entries: entries, handicap: handicap)
         guard round.holesPlayed > 0 else { throw ToolError("No hole has a gross score yet.") }
@@ -383,6 +397,64 @@ public enum AgentToolbox {
             }
         }
         return .object(out)
+    }
+
+    static let gameStats = AgentTool(
+        name: "game_stats", title: "Statistics across rounds",
+        description: "Adds up several rounds: scoring average over complete 18-hole rounds, fairways hit and which side the misses went, greens in regulation, scrambling, putting, scoring by par, how holes finished, and where strokes go per 18 holes (holes past bogey, three-putts, penalties). Every figure is a count or an average of the scores given. There are no strokes-gained figures: a scorecard has no shot distances. A figure with nothing recorded behind it comes back as null, not zero.",
+        inputSchema: Schema.object([
+            "rounds": Schema.array("The rounds, oldest first, so the full-round scores read as a trend.", items: Schema.object([
+                "holes": Schema.array("The card, in the order played.", items: holeSchema),
+            ], required: ["holes"])),
+        ], required: ["rounds"])
+    ) { raw in
+        let rounds = try ToolArguments(raw).array("rounds")
+        guard (1...100).contains(rounds.count) else { throw ToolError("Give 1 to 100 rounds; got \(rounds.count).") }
+        let scores = try rounds.enumerated().map { offset, round -> RoundScore in
+            let parsed = try parseCard(try ToolArguments(round).array("holes"), prefix: "Round \(offset + 1): ")
+            return RoundScoring.score(card: parsed.card, entries: parsed.entries, handicap: nil)
+        }
+        let stats = GameStatistics.make(scores)
+        guard stats.holes > 0 else { throw ToolError("No hole has a gross score in any round.") }
+
+        func rate(_ rate: GameStatistics.Rate) -> JSONValue {
+            guard let fraction = rate.fraction else { return .null }
+            return ["count": .int(rate.count), "of": .int(rate.of), "percent": .number(fraction * 100, places: 0)]
+        }
+        func number(_ value: Double?, places: Int) -> JSONValue { value.map { .number($0, places: places) } ?? .null }
+
+        let hasPutts = stats.puttHoles > 0
+        let hasFairways = stats.fairways.of > 0
+        var leaks: [String: JSONValue] = ["holes_past_bogey": number(stats.strokesBeyondBogeyPer18, places: 1)]
+        leaks["three_putts"] = number(stats.threePuttStrokesPer18, places: 1)
+        // No penalty entered is either a clean card or penalties not tracked: say neither.
+        leaks["penalties"] = stats.penaltyStrokes > 0 ? number(stats.penaltyStrokesPer18, places: 1) : .null
+        return [
+            "rounds": .int(stats.rounds),
+            "holes": .int(stats.holes),
+            "full_rounds": .array(stats.fullRoundGross.map { .int($0) }),
+            "scoring_average": number(stats.scoringAverage, places: 1),
+            "average_to_par": number(stats.averageToPar, places: 1),
+            "best_round": stats.bestRound.map { .int($0) } ?? .null,
+            "fairways": rate(stats.fairways),
+            "fairway_misses": hasFairways ? ["left": .int(stats.missedLeft), "right": .int(stats.missedRight)] : .null,
+            "greens_in_regulation": rate(stats.greens),
+            "scrambling": rate(stats.scrambling),
+            "putts_per_18": number(stats.puttsPer18, places: 1),
+            "putts_per_hole": number(stats.puttsPerHole, places: 2),
+            "three_putts": rate(stats.threePutts),
+            "one_putts": rate(stats.onePutts),
+            "by_par": .array(stats.byPar.map {
+                ["par": .int($0.par), "holes": .int($0.holes), "average_to_par": .number($0.averageToPar, places: 2)]
+            }),
+            "finishes": [
+                "birdie_or_better": .int(stats.distribution.birdieOrBetter), "par": .int(stats.distribution.par),
+                "bogey": .int(stats.distribution.bogey), "double_or_worse": .int(stats.distribution.doubleOrWorse),
+            ],
+            "strokes_per_18": .object(leaks),
+            "agent_guidance": .string("These are counts from the card, not strokes gained, and the strokes_per_18 lines overlap (a three-putt on a double bogey is in both). A null means nothing was recorded for it: say so rather than treating it as zero. Greens in regulation are worked out from score and putts, so they need putts."
+                + (hasPutts ? "" : " No putts were given, so greens, scrambling and putting are null.")),
+        ]
     }
 
     static let handicapIndex = AgentTool(

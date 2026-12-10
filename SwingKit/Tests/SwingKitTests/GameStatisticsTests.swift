@@ -106,16 +106,19 @@ final class GameStatisticsTests: XCTestCase {
         XCTAssertEqual(stats.threePuttStrokesPer18 ?? 0, 9, accuracy: 1e-9)
     }
 
-    func testPenaltiesArePerHoleWhereACountWasRecorded() {
+    /// A hole with no penalty recorded took none: one penalty hole in a round must not
+    /// read as a penalty on every hole.
+    func testPenaltiesAreSpreadOverEveryHolePlayed() {
         var entries: [Int: HoleEntry] = [:]
         entries[1] = HoleEntry(gross: 6, penalties: 1)
         entries[2] = HoleEntry(gross: 4, penalties: 0)
         entries[4] = HoleEntry(gross: 7, penalties: 2)
-        entries[6] = HoleEntry(gross: 4)                // not recorded
+        entries[6] = HoleEntry(gross: 4)                // nothing recorded: none taken
         let stats = GameStatistics.make([score(entries)])
 
-        XCTAssertEqual(stats.penaltyHoles, 3)
+        XCTAssertEqual(stats.holes, 4)
+        XCTAssertEqual(stats.penaltyHoles, 2)
         XCTAssertEqual(stats.penaltyStrokes, 3)
-        XCTAssertEqual(stats.penaltyStrokesPer18 ?? 0, 18, accuracy: 1e-9)
+        XCTAssertEqual(stats.penaltyStrokesPer18 ?? 0, 13.5, accuracy: 1e-9)
     }
 }

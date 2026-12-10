@@ -65,7 +65,8 @@ public struct GameStatistics: Equatable, Sendable {
     /// Putts beyond two on the holes that took three or more.
     public var strokesOverTwoPutts: Int
 
-    /// Holes with a penalty count recorded (zero counts), and the strokes on them.
+    /// Holes that took at least one penalty stroke, and the strokes on them. A hole with
+    /// no penalty recorded counts as none: the scorecard shows zero until one is added.
     public var penaltyHoles: Int
     public var penaltyStrokes: Int
 
@@ -77,7 +78,7 @@ public struct GameStatistics: Equatable, Sendable {
     public var puttsPerHole: Double? { puttHoles > 0 ? Double(putts) / Double(puttHoles) : nil }
     public var puttsPer18: Double? { puttsPerHole.map { $0 * 18 } }
     public var threePuttStrokesPer18: Double? { Self.per18(strokesOverTwoPutts, holes: puttHoles) }
-    public var penaltyStrokesPer18: Double? { Self.per18(penaltyStrokes, holes: penaltyHoles) }
+    public var penaltyStrokesPer18: Double? { Self.per18(penaltyStrokes, holes: holes) }
     public var strokesBeyondBogeyPer18: Double? { Self.per18(strokesBeyondBogey, holes: holes) }
 
     private static func per18(_ strokes: Int, holes: Int) -> Double? {
@@ -118,7 +119,7 @@ public struct GameStatistics: Equatable, Sendable {
         let putted = holes.filter { $0.entry.putts != nil }
         let puttCounts = putted.compactMap(\.entry.putts)
         let missedGreens = putted.filter { $0.greenInRegulation == false }
-        let penalties = holes.compactMap(\.entry.penalties)
+        let penalties = holes.compactMap(\.entry.penalties).filter { $0 > 0 }
 
         return GameStatistics(
             rounds: played.count,

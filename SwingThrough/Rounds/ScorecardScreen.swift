@@ -11,6 +11,7 @@ struct ScorecardScreen: View {
 
     @State private var holeNumber: Int
     @State private var showCardDetails = false
+    @State private var showShare = false
 
     init(store: RoundStore, roundID: UUID, onClose: @escaping () -> Void = {}) {
         self.store = store
@@ -50,6 +51,13 @@ struct ScorecardScreen: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("scorecard")
+        .sheet(isPresented: $showShare) {
+            if let round = store.round(roundID),
+               let content = RoundCardContent.make(
+                round, dateText: round.date.formatted(.dateTime.day().month(.wide).year())) {
+                RoundShareSheet(content: content)
+            }
+        }
     }
 
     private func edit(_ change: (inout SavedRound) -> Void) {
@@ -70,6 +78,21 @@ struct ScorecardScreen: View {
                     .minimumScaleFactor(0.7)
             }
             Spacer(minLength: 12)
+            if round.score.holesPlayed > 0 {
+                Button {
+                    showShare = true
+                } label: {
+                    ShareGlyph()
+                        .stroke(Color.ink70, style: .init(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                        .frame(width: 12, height: 13)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Share this round")
+                .accessibilityIdentifier("shareRound")
+            }
             Button(action: onClose) {
                 Text("Done")
                     .font(Type.ui(13, .medium))

@@ -13,6 +13,7 @@ struct AnalysisScreen: View {
     @State private var showAdvancedOverlay = false
     @State private var showShare = false
     @State private var showKeyFrames = false
+    @State private var showThenAndNow = false
     var onBack: (() -> Void)? = nil
     var onRecord: () -> Void = {}
     /// Open the drill-detail (practice loop) page for a goal. Wired by RootView.
@@ -23,6 +24,9 @@ struct AnalysisScreen: View {
     /// Recent same-club swings in chronological order (oldest first, current last), for
     /// measured fault-fixed / improving detection on the lead card.
     var clubHistory: [SwingReport] = []
+    /// The prior swing behind `priorReport` with its video, for the side-by-side
+    /// comparison. nil when there is no prior swing or its video is gone.
+    var earlierSwing: EarlierSwing? = nil
 
     var body: some View {
         ZStack {
@@ -84,6 +88,10 @@ struct AnalysisScreen: View {
 
                     if let scoreDelta {
                         scoreDeltaBadge(scoreDelta).padding(.top, 10)
+                    }
+
+                    if let earlierSwing {
+                        thenAndNowRow(earlierSwing).padding(.top, 18)
                     }
 
                     if !model.report.score.pointLosers.isEmpty {
@@ -205,6 +213,39 @@ struct AnalysisScreen: View {
                 report: model.report, videoURL: model.videoURL, videoSize: model.videoSize,
                 dateText: model.report.date.formatted(.dateTime.day().month(.wide).year()),
                 onSelect: { model.select($0) })
+        }
+    }
+
+    /// Opens the side-by-side comparison with the previous swing of this club and view.
+    private func thenAndNowRow(_ earlier: EarlierSwing) -> some View {
+        Button {
+            showThenAndNow = true
+        } label: {
+            HStack(spacing: 12) {
+                CompareGlyph()
+                    .stroke(Color.ink70, style: .init(lineWidth: 1.3, lineJoin: .round))
+                    .frame(width: 13, height: 13)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Then and now")
+                        .font(Type.display(19))
+                        .foregroundStyle(Color.ink)
+                    MicroLabel("Side by side with \(earlier.report.date.formatted(.dateTime.day().month(.abbreviated)))",
+                               color: .ink45, size: 9)
+                }
+                Spacer()
+                ChevronGlyph()
+                    .stroke(Color.ink25, style: .init(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                    .frame(width: 6, height: 11)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier("thenAndNow")
+        .sheet(isPresented: $showThenAndNow) {
+            ThenAndNowSheet(now: model.report, nowVideoURL: model.videoURL, then: earlier, videoSize: model.videoSize)
         }
     }
 

@@ -187,7 +187,7 @@ final class GameStatsTests: XCTestCase {
 
     func testLeaksAreSortedAndTheLargestIsNamed() {
         // 18 holes: sixteen bogeys with two putts, two triples with four putts and a penalty.
-        var round = Self.round(over: Self.level(1, holes: 16) + [3, 3], putts: 2, penalties: 0)
+        var round = Self.round(over: Self.level(1, holes: 16) + [3, 3], putts: 2)
         for hole in [17, 18] {
             round.entries[hole]?.putts = 4
             round.entries[hole]?.penalties = 1
@@ -196,8 +196,22 @@ final class GameStatsTests: XCTestCase {
         XCTAssertEqual(summary.leaks.map(\.id), ["blowUps", "threePutts", "penalties"])
         XCTAssertEqual(summary.leaks.map(\.value), ["4.0", "4.0", "2.0"])
         XCTAssertEqual(summary.leaks.map(\.fraction), [1, 1, 0.5])
-        XCTAssertEqual(summary.leaks[2].detail, "Penalty strokes · 18 holes with penalties noted")
+        XCTAssertEqual(summary.leaks[2].detail, "Penalty strokes · 2 holes with a penalty")
         XCTAssertEqual(summary.leakLine, "The most strokes here: holes past bogey, about 4.0 a round.")
+    }
+
+    /// The scorecard stores "no penalty" as nothing at all, so one penalty in a round is
+    /// one stroke over all eighteen holes, not eighteen a round.
+    func testOnePenaltyIsSpreadOverEveryHolePlayed() {
+        var round = Self.round(over: Self.level(1))
+        round.adjustPenalties(hole: 4, by: 1)
+        let leak = GameSummary.make([round]).leaks.first { $0.id == "penalties" }
+        XCTAssertEqual(leak?.value, "1.0")
+        XCTAssertEqual(leak?.detail, "Penalty strokes · 1 hole with a penalty")
+
+        round.adjustPenalties(hole: 4, by: -1)
+        XCTAssertNil(round.entries[4]?.penalties)
+        XCTAssertNil(GameSummary.make([round]).leaks.first { $0.id == "penalties" }, "no penalty entered, no line")
     }
 
     func testNoLeakIsNamedFromAFewHolesOrASmallCount() {

@@ -104,20 +104,48 @@ struct ShareCardView: View {
     }
 }
 
-/// Preview + share. The only thing that leaves the app is the rendered image.
+/// Preview + share for a swing. The only thing that leaves the app is the rendered image.
 struct ShareCardSheet: View {
     let content: ShareCardContent
+
+    var body: some View {
+        ShareImageSheet(
+            title: "Share this swing",
+            previewTitle: "Swing Through · \(content.club)",
+            note: "Image only. Your video, body tracking and location are never included.",
+            summary: content.accessibilitySummary,
+            initialAspect: ShareCardView.size.width / ShareCardView.size.height,
+            previewWidth: ShareCardView.size.width * 0.86,
+            render: { ShareCardView.render(content) })
+    }
+}
+
+/// The sheet every shared image goes through: it renders the image once, shows that
+/// exact image as the preview, and hands only it to the system share sheet.
+struct ShareImageSheet: View {
+    let title: String
+    /// The name the system share sheet shows beside the image.
+    let previewTitle: String
+    /// What is, and is not, in the image.
+    let note: String
+    /// Plain-text alternative for VoiceOver.
+    let summary: String
+    /// Width / height to hold while the image renders.
+    let initialAspect: CGFloat
+    let previewWidth: CGFloat
+    let render: @MainActor () -> UIImage?
+
     @Environment(\.dismiss) private var dismiss
     @State private var rendered: Image?
     /// Rendered width / height, so the preview holds its shape while it scales to fit.
-    @State private var renderedAspect: CGFloat = ShareCardView.size.width / ShareCardView.size.height
+    @State private var renderedAspect: CGFloat?
 
     var body: some View {
         ZStack {
             Color.sand.ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack {
-                    MicroLabel("Share this swing")
+                    MicroLabel(title)
                     Spacer()
                     Button {
                         dismiss()
@@ -130,6 +158,7 @@ struct ShareCardSheet: View {
                     }
                     .buttonStyle(PressScaleStyle())
                     .accessibilityLabel("Close")
+                    .accessibilityIdentifier("closeShare")
                 }
 
                 Spacer(minLength: 16)
@@ -143,18 +172,18 @@ struct ShareCardSheet: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .aspectRatio(renderedAspect, contentMode: .fit)
-                    .frame(maxWidth: ShareCardView.size.width * 0.86)
+                    .aspectRatio(renderedAspect ?? initialAspect, contentMode: .fit)
+                    .frame(maxWidth: previewWidth)
                     .floatShadowLarge()
                     // Sized before the spacers around it, or it would get a third of the room.
                     .layoutPriority(1)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(content.accessibilitySummary)
+                    .accessibilityLabel(summary)
                     .accessibilityIdentifier("shareCard")
 
                 Spacer(minLength: 16)
 
-                Text("Image only. Your video, body tracking and location are never included.")
+                Text(note)
                     .font(Type.ui(12))
                     .foregroundStyle(Color.ink70)
                     .multilineTextAlignment(.center)
@@ -162,8 +191,7 @@ struct ShareCardSheet: View {
                     .padding(.bottom, 16)
 
                 if let rendered {
-                    ShareLink(item: rendered,
-                              preview: SharePreview("Swing Through · \(content.club)", image: rendered)) {
+                    ShareLink(item: rendered, preview: SharePreview(previewTitle, image: rendered)) {
                         Text("Share image")
                             .font(Type.ui(15, .medium))
                             .tracking(0.4)
@@ -192,7 +220,7 @@ struct ShareCardSheet: View {
 
     @MainActor
     private func renderIfNeeded() {
-        guard rendered == nil, let image = ShareCardView.render(content) else { return }
+        guard rendered == nil, let image = render() else { return }
         if image.size.height > 0 { renderedAspect = image.size.width / image.size.height }
         rendered = Image(uiImage: image)
     }

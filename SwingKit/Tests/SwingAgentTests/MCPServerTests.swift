@@ -175,7 +175,7 @@ final class MCPServerTests: XCTestCase {
     /// all, rather than offered and failing.
     func testAnalysisToolIsOfferedOnlyWhenTheHostCanAnalyze() {
         XCTAssertFalse(AgentToolbox.tools(analyze: nil).contains { $0.name == "analyze_swing" })
-        XCTAssertEqual(AgentToolbox.tools(analyze: nil).count, 12)
+        XCTAssertEqual(AgentToolbox.tools(analyze: nil).count, 13)
         let server = AgentToolbox.server(version: "1.0.0", analyze: nil)
         XCTAssertEqual(server.name, "swing-through")
         XCTAssertTrue(server.instructions.contains("never uploaded"))

@@ -49,7 +49,7 @@ enum DemoRounds {
                 }
                 round.entries[hole.number] = HoleEntry(
                     gross: hole.par + over, putts: putts, fairway: fairway,
-                    penalties: over >= 2 && (i + r) % 3 == 0 ? 1 : 0)
+                    penalties: over >= 2 && (i + r) % 3 == 0 ? 1 : nil)
             }
             return round
         }

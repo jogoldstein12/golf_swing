@@ -1,6 +1,6 @@
 // App root: Home (gallery) → Analysis, with capture as a full-screen cover and the
 // analyzing run bridging the two. Dev routing via env vars lets any surface be
-// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|game|shot|library,
+// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|game|shot|library|compare,
 // ST_POS=p1..p10, ST_SCROLL=metrics|bottom. `library` is the real home screen over a
 // seeded in-memory gallery (the app swaps the container; see DemoLibrary).
 import SwiftData
@@ -88,6 +88,7 @@ struct RootView: View {
         case "analyzing": AnalyzingScreen(progress: 0.55, phase: "Measuring plane and sequence")
         case "analysisLowConf": lowConfidenceAnalysisView
         case "library": main
+        case "compare": comparePreview
         default:
             if env["ST_POS"] != nil || env["ST_SCROLL"] != nil {
                 demoAnalysisView
@@ -123,7 +124,8 @@ struct RootView: View {
                             )
                         },
                         priorReport: priorReport(for: record),
-                        clubHistory: clubHistory(for: record)
+                        clubHistory: clubHistory(for: record),
+                        earlierSwing: earlierSwing(for: record)
                     )
                         .navigationBarBackButtonHidden(true)
                         .toolbar(.hidden, for: .navigationBar)
@@ -279,6 +281,21 @@ struct RootView: View {
         }
     }
 
+    /// Dev-only: Then and now over the bundled swing and an earlier variant of it from
+    /// the progress sample. Both sides use the one bundled clip, so the stills match;
+    /// the measurements differ.
+    @ViewBuilder
+    private var comparePreview: some View {
+        let history = DemoData.progressHistory()
+        if let demo = DemoData.load(), let earliest = history.first {
+            ThenAndNowSheet(now: demo.report, nowVideoURL: demo.videoURL,
+                            then: EarlierSwing(report: earliest, videoURL: demo.videoURL),
+                            videoSize: demo.videoSize)
+        } else {
+            unavailableAnalysis(onBack: nil)
+        }
+    }
+
     @ViewBuilder
     private var lowConfidenceAnalysisView: some View {
         if let lowConfidenceDemo {
@@ -300,13 +317,24 @@ struct RootView: View {
     /// only fair comparison for signed deltas. `swings` is date-descending, so the first
     /// match is the nearest prior swing. nil when there is no comparable history.
     private func priorReport(for record: SwingRecord) -> SwingReport? {
-        let prior = swings.first { other in
+        priorRecord(for: record).flatMap(report(for:))
+    }
+
+    private func priorRecord(for record: SwingRecord) -> SwingRecord? {
+        swings.first { other in
             other.id != record.id
                 && other.date < record.date
                 && other.club == record.club
                 && other.viewRaw == record.viewRaw
         }
-        return prior.flatMap(report(for:))
+    }
+
+    /// That same prior swing with its video, for the side-by-side comparison. nil when
+    /// the video is no longer on the phone: there would be nothing to set beside this one.
+    private func earlierSwing(for record: SwingRecord) -> EarlierSwing? {
+        guard let prior = priorRecord(for: record), let report = report(for: prior),
+              let videoURL = SwingStore.videoURL(for: prior) else { return nil }
+        return EarlierSwing(report: report, videoURL: videoURL)
     }
 
     /// The last N same-club/same-view swings up to and including `record`, in

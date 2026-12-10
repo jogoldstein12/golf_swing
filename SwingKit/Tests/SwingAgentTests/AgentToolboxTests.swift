@@ -289,6 +289,59 @@ final class AgentToolboxTests: AgentTestCase {
         await assertToolError("score_round", ["holes": [["par": 4]]], contains: "No hole has a gross score")
     }
 
+    func testGameStats() async throws {
+        let pars = [4, 5, 3, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4]
+        // Round one: bogey golf, two putts, every fairway missed left, one penalty.
+        let first: [JSONValue] = pars.enumerated().map { offset, par in
+            var hole: [String: JSONValue] = ["par": .int(par), "gross": .int(par + 1), "putts": 2]
+            if par > 3 { hole["fairway"] = "left" }
+            if offset == 0 { hole["penalties"] = 1 }
+            return .object(hole)
+        }
+        // Round two: level par with two putts, fairways hit; then a third, three holes in.
+        let second: [JSONValue] = pars.map { par in
+            var hole: [String: JSONValue] = ["par": .int(par), "gross": .int(par), "putts": 2]
+            if par > 3 { hole["fairway"] = "hit" }
+            return .object(hole)
+        }
+        let third: [JSONValue] = [["par": 4, "gross": 7, "putts": 4], ["par": 5, "gross": 5, "putts": 1], ["par": 3]]
+        let result = try await call("game_stats", ["rounds": [["holes": .array(first)], ["holes": .array(second)], ["holes": .array(third)]]])
+
+        XCTAssertEqual(result["rounds"], 3)
+        XCTAssertEqual(result["holes"], 38)
+        XCTAssertEqual(result["full_rounds"], [90, 72])
+        XCTAssertEqual(result["scoring_average"], 81)
+        XCTAssertEqual(result["average_to_par"], 9)
+        XCTAssertEqual(result["best_round"], 72)
+        XCTAssertEqual(result["fairways"], ["count": 14, "of": 28, "percent": 50])
+        XCTAssertEqual(result["fairway_misses"], ["left": 14, "right": 0])
+        XCTAssertEqual(result["greens_in_regulation"], ["count": 18, "of": 38, "percent": 47])
+        XCTAssertEqual(result["scrambling"], ["count": 1, "of": 20, "percent": 5])
+        XCTAssertEqual(result["three_putts"], ["count": 1, "of": 38, "percent": 3])
+        XCTAssertEqual(result["finishes"], ["birdie_or_better": 0, "par": 19, "bogey": 18, "double_or_worse": 1])
+        XCTAssertEqual(result["strokes_per_18"]?["penalties"], 0.5, "one penalty over 38 holes, not one a hole")
+        XCTAssertEqual(result["strokes_per_18"]?["three_putts"], 0.9)
+        XCTAssertEqual(result["strokes_per_18"]?["holes_past_bogey"], 0.9)
+    }
+
+    func testGameStatsLeavesUnrecordedFiguresNull() async throws {
+        let result = try await call("game_stats", ["rounds": [["holes": [["par": 4, "gross": 5], ["par": 3, "gross": 3]]]]])
+        XCTAssertEqual(result["holes"], 2)
+        XCTAssertEqual(result["scoring_average"], .null)
+        XCTAssertEqual(result["fairways"], .null)
+        XCTAssertEqual(result["fairway_misses"], .null)
+        XCTAssertEqual(result["greens_in_regulation"], .null)
+        XCTAssertEqual(result["putts_per_18"], .null)
+        XCTAssertEqual(result["strokes_per_18"]?["penalties"], .null)
+        XCTAssertEqual(result["strokes_per_18"]?["three_putts"], .null)
+        XCTAssertTrue(result["agent_guidance"]?.stringValue?.contains("No putts were given") ?? false)
+
+        await assertToolError("game_stats", ["rounds": []], contains: "1 to 100")
+        await assertToolError("game_stats", ["rounds": [["holes": [["par": 4]]]]], contains: "No hole has a gross score")
+        await assertToolError("game_stats", ["rounds": [["holes": [["par": 4, "gross": 4]]], ["holes": [["par": 9, "gross": 4]]]]],
+                              contains: "Round 2: Hole 1: par must be")
+    }
+
     func testHandicapIndex() async throws {
         let estimate = try await call("handicap_index", ["differentials": [15.3, 17.1, 20.0]])
         XCTAssertEqual(estimate["available"], true)

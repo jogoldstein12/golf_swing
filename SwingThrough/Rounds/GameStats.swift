@@ -283,9 +283,11 @@ struct GameSummary: Equatable {
             found.append(("threePutts", "Three-putts", strokes,
                           "Putts beyond two · \(count(stats.puttHoles, "hole")) with putts"))
         }
-        if let strokes = stats.penaltyStrokesPer18 {
+        // No line when no penalty was ever entered: that may be a clean card or a golfer
+        // who doesn't track them, and "0.0" would claim the first.
+        if stats.penaltyStrokes > 0, let strokes = stats.penaltyStrokesPer18 {
             found.append(("penalties", "Penalties", strokes,
-                          "Penalty strokes · \(count(stats.penaltyHoles, "hole")) with penalties noted"))
+                          "Penalty strokes · \(count(stats.penaltyHoles, "hole")) with a penalty"))
         }
         let largest = found.map(\.strokes).max() ?? 0
         return found.sorted { $0.strokes > $1.strokes }.map {

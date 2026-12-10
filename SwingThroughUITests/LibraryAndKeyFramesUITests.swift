@@ -1,4 +1,4 @@
-// The gallery's club filter and sort, and the key-frames sheet. The gallery runs over a
+// The gallery's club filter and sort, the key-frames sheet, and Then and now. The gallery runs over a
 // seeded in-memory library (ST_SCREEN=library), so nothing here reads real swings.
 import XCTest
 
@@ -105,5 +105,58 @@ final class LibraryAndKeyFramesUITests: XCTestCase {
         XCTAssertTrue(element("keyFramesSheet", in: app).waitForNonExistence(timeout: 10),
                       "a tapped frame closes the sheet and jumps the analysis to it")
         XCTAssertTrue(app.buttons["keyFrames"].waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Then and now
+
+    /// The comparison sets both swings' checkpoints side by side and calls a change real
+    /// only when it is bigger than the measurements' combined error: here the plane reads
+    /// 3.2 degrees better and is still reported as no real change.
+    func testThenAndNowShowsBothSwingsAndOnlyRealChanges() {
+        let app = launch("compare")
+
+        let summary = element("changeSummary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 20))
+        XCTAssertEqual(summary.label, "1 better · 8 no real change")
+        XCTAssertEqual(element("scoreChange", in: app).label, "+15")
+
+        // A pair only takes the comparePair identifier once both of its stills are in.
+        let pairs = app.descendants(matching: .any).matching(identifier: "comparePair")
+        XCTAssertTrue(pairs.firstMatch.waitForExistence(timeout: 30))
+        waitUntil("count >= 2", on: pairs, timeout: 40)
+        keepScreenshot("18-then-and-now", of: app)
+
+        let rows = app.descendants(matching: .any).matching(identifier: "changeRow")
+        for _ in 0..<6 where !(rows.firstMatch.exists && rows.firstMatch.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(rows.firstMatch.label.contains("Tempo"), rows.firstMatch.label)
+        XCTAssertTrue(rows.firstMatch.label.contains("Now in range."), "the one real change leads the list")
+        let plane = rows.matching(NSPredicate(format: "label CONTAINS %@", "Swing Plane")).firstMatch
+        XCTAssertTrue(plane.label.contains("Smaller than the ±3.5°"), plane.label)
+        keepScreenshot("19-then-and-now-changes", of: app)
+    }
+
+    /// From the gallery: a swing with an earlier one of the same club offers the
+    /// comparison, and it opens over the analysis.
+    func testAnalysisOffersThenAndNowWhenThereIsAnEarlierSwing() {
+        let app = launch("library")
+
+        let rows = app.buttons.matching(identifier: "swingRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20))
+        rows.element(boundBy: 0).tap()
+
+        let open = app.buttons["thenAndNow"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "the newest 7 iron has two earlier 7 irons")
+        for _ in 0..<6 where !open.isHittable {
+            app.swipeUp()
+        }
+        open.tap()
+
+        XCTAssertTrue(element("thenAndNowSheet", in: app).waitForExistence(timeout: 10))
+        // Every gallery row opens the one bundled swing, so nothing differs.
+        XCTAssertEqual(element("changeSummary", in: app).label, "9 no real change")
+        app.buttons["closeThenAndNow"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
     }
 }

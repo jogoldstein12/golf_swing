@@ -1,4 +1,4 @@
-// The two images that can leave the app, rendered for real and kept on the result
+// The images that can leave the app, rendered for real and kept on the result
 // bundle, so a CI run's `screens` artifact shows exactly what a golfer would share.
 import SwiftUI
 import XCTest
@@ -46,5 +46,33 @@ final class ExportedImageTests: XCTestCase {
         XCTAssertEqual(Double(image.size.width), ContactSheetLayout.width, accuracy: 0.5)
         XCTAssertEqual(Double(image.size.height), ContactSheetLayout.height(count: 4, aspect: aspect), accuracy: 0.5)
         keep(image, named: "export-key-frames")
+    }
+
+    /// A finished round: both nines, marks on every hole, at least 4:5.
+    @MainActor
+    func testRoundCardRendersAFinishedRound() throws {
+        let rounds = DemoRounds.season(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let finished = try XCTUnwrap(rounds.first { $0.score.isComplete })
+        let content = try XCTUnwrap(RoundCardContent.make(finished, dateText: "4 December 2026"))
+        XCTAssertEqual(content.rows.count, 2)
+        let image = try XCTUnwrap(RoundCardView.render(content, scale: 2))
+
+        XCTAssertEqual(image.size.width, RoundCardView.width, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(image.size.height, RoundCardView.minHeight - 0.5)
+        XCTAssertLessThan(image.size.height, 640, "two nines shouldn't need a tall card")
+        keep(image, named: "export-round-card")
+    }
+
+    /// A round still being played: unplayed holes are dots and part nines have no total.
+    @MainActor
+    func testRoundCardRendersARoundInProgress() throws {
+        let rounds = DemoRounds.season(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let playing = try XCTUnwrap(rounds.first { !$0.score.isComplete })
+        let content = try XCTUnwrap(RoundCardContent.make(playing, dateText: "8 December 2026"))
+        XCTAssertEqual(content.progress, "Thru 11")
+        let image = try XCTUnwrap(RoundCardView.render(content, scale: 2))
+
+        XCTAssertEqual(image.size.width, RoundCardView.width, accuracy: 0.5)
+        keep(image, named: "export-round-card-in-progress")
     }
 }

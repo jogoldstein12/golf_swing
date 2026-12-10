@@ -78,6 +78,25 @@ final class RoundsUITests: XCTestCase {
         waitForLabel("Hole 8", on: title)
     }
 
+    /// A round shares as an image: the preview appears and the share button follows it.
+    func testRoundSharesAsAnImage() {
+        let app = launch("scorecard")
+
+        let share = app.buttons["shareRound"]
+        XCTAssertTrue(share.waitForExistence(timeout: 20), "a round with holes scored can be shared")
+        share.tap()
+
+        let card = element("shareCard", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("shareImage", in: app).waitForExistence(timeout: 15),
+                      "the share button appears once the image has rendered")
+        XCTAssertTrue(card.label.hasPrefix("Pine Hollow"), "the preview reads out the round, not the swing")
+        keepScreenshot("17-round-card", of: app)
+
+        app.buttons["closeShare"].tap()
+        XCTAssertTrue(element("holeTitle", in: app).waitForExistence(timeout: 10))
+    }
+
     /// The shot reading shows a distance with its GPS error.
     func testShotDistanceShowsItsError() {
         let app = launch("shot")
