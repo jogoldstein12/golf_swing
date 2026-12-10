@@ -35,12 +35,16 @@ if args.count >= 2, args[1] == "trim" {
 if args.count >= 2, args[1] == "reference" {
     runReference(Array(args.dropFirst(2)))
 }
+if args.count >= 2, args[1] == "mcp" {
+    runMCP(Array(args.dropFirst(2)))
+}
 guard args.count >= 3, args[1] == "extract" else {
     print("usage: swingctl extract <video> [--start s --end s] [--fps n] [--no3d] [--json out] [--annotate dir --every n]")
     print("       swingctl analyze <video> [--view dtl|faceon] [--json out.json] [--diagnostics diagnostics.json] [--annotate dir]")
     print("       swingctl trim <video> <out> <start> <end>")
     print("       swingctl coach <report.json> [--skill level] [--claude] [--write]")
     print("       swingctl reference <manifest> --source \"<footage + rights>\" [--min-swings n] [--out pro_reference.json]")
+    print("       swingctl mcp [--tools]      local MCP server on stdio, for agents")
     exit(64)
 }
 let videoURL = URL(fileURLWithPath: args[2])
