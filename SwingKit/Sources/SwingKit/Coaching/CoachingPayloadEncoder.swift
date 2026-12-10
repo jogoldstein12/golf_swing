@@ -53,6 +53,13 @@ public enum CoachingPayloadEncoder {
         /// encoded at all, so this value is always one the model may reason from —
         /// though `interpolated`/`inferred` signal it should hedge, not prescribe.
         public let provenance: String
+        /// Stable metric id (MetricCatalog), e.g. "shoulder_turn_p4".
+        public var id: String? = nil
+        /// ± measurement uncertainty, when characterised.
+        public var plusMinus: Double? = nil
+        /// Verdict against the ideal band, accounting for `plusMinus`: "within",
+        /// "borderline_low"/"borderline_high" (outside by no more than the ±), "low"/"high".
+        public var verdict: String? = nil
     }
 
     public struct ComponentPayload: Codable, Equatable, Sendable {
@@ -127,7 +134,9 @@ public enum CoachingPayloadEncoder {
         let metrics = report.coachableMetrics.map {
             MetricPayload(label: $0.label, value: $0.value, unit: $0.unit,
                           idealLow: $0.idealLow, idealHigh: $0.idealHigh, inBand: $0.inBand,
-                          provenance: ($0.quality?.provenance ?? .measured).rawValue)
+                          provenance: ($0.quality?.provenance ?? .measured).rawValue,
+                          id: $0.metricID?.rawValue, plusMinus: $0.error?.plusMinus,
+                          verdict: $0.verdict.rawValue)
         }
 
         let score = ScorePayload(

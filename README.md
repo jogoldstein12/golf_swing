@@ -41,10 +41,17 @@ coaches you through what it found, in priority order, grounded in those numbers.
   with an honest caution instead of a fake order.
 - **3D avatar** — a sculpted clay mannequin animated by your actual joint tracks, with
   swing-plane disc and downswing path ribbon, orbit/pinch, and a ghost-compare mode.
-- **Metrics & score** — each metric includes measurement provenance and is shown against
-  its ideal band. The 0–100 Swing Score appears only when pose/checkpoint coverage is
+- **Metrics & score** — each metric has a stable id (`shoulder_turn_p4`), its measurement
+  provenance, and a ± where its error is characterised, and is shown against its ideal
+  band. A value outside the band by less than its ± reads as borderline, never as a
+  confirmed fault. The 0–100 Swing Score appears only when pose/checkpoint coverage is
   sufficient and uses view-appropriate components (face-on swings are not penalized for
-  missing down-the-line plane data).
+  missing down-the-line plane data); a "What cost points" card ranks the components by
+  points lost, naming the metrics behind each.
+- **Pro reference ranges** — `swingctl reference` turns our own analyses of pro swings into
+  per-metric tour ranges (typical zone, full range, swing count, by view and cohort). When
+  a `pro_reference.json` ships in the app, each meter shows the tour zone; none ships until
+  that footage exists.
 - **Goals & the practice loop** — 2–4 coaching goals in priority order, each with
   current → target and a concrete drill. Pin one as your focus; it surfaces on Home as
   "Working on" and clears itself once that metric holds inside its band across your next

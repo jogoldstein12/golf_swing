@@ -137,6 +137,40 @@ stable, not that the swing is good):
 - **Swing plane deviation** — ±2.5°; image-space grip-path geometry, the most trusted 3D
   number.
 
+### Where a metric's ± comes from
+
+`MetricCatalog` (SwingKit) is the single source of truth for each metric's id, ideal band,
+plausibility envelope, and tolerance. A metric carries a `MeasurementError` only when it is
+`.measured`:
+
+- **Tempo** — propagated from checkpoint timing resolved to ±1 sampled frame:
+  ratio·√((Δt/back)² + (Δt/down)²). At 30 fps a 0.75 s / 0.25 s swing gives 3:1 ± 0.42.
+  Falls back to the ±0.3 tolerance above when the frame interval is unknown.
+- **Spine angle, swing plane, shoulder/hip turn, X-factor** — the tolerances above.
+- **Spine-angle change, pelvis sway, pelvis thrust** — not yet characterised: no ± is
+  shown, and the verdict treats the value as exact.
+- `.inferred`/`.interpolated` estimates and withheld values carry no ± — these tolerances
+  describe a clean measurement and would understate an estimate's error.
+
+A value outside a range by no more than its ± gets a `borderline_low`/`borderline_high`
+verdict (shown in the app and sent to the coach as "not a confirmed fault"). Coaching
+thresholds themselves are unchanged.
+
+### Pro reference ranges
+
+Tour ranges are only comparable to our numbers if our pipeline measured them, so they are
+built from our own `swingctl analyze --json` reports of pro swings, never copied from
+another system:
+
+    swingctl reference manifest.txt --source "<footage + usage rights>" --out pro_reference.json
+
+The manifest lists `<men|women|all> <report.json>` per line. Only reports whose score is
+available, and only `.measured` metrics, count. Each (metric, view, cohort) needs at least
+`--min-swings` (default 10) clean swings; a cohort below that falls back to the pooled `all`
+range and says so. Fused reports contribute sway under face-on and everything else under
+down-the-line. Record the footage's provenance and usage rights in `--source`; it is
+written into the file. Commit the JSON as `SwingThrough/pro_reference.json` to ship it.
+
 ### Plausibility envelopes (A1)
 
 Anatomical validity envelopes gating implausible measurements (`PlausibilityGate`), wider

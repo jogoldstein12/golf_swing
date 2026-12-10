@@ -83,6 +83,11 @@ struct AnalysisScreen: View {
                         scoreDeltaBadge(scoreDelta).padding(.top, 10)
                     }
 
+                    if !model.report.score.pointLosers.isEmpty {
+                        PointsLostCard(report: model.report)
+                            .padding(.top, 22)
+                    }
+
                     if let warnings = model.report.quality?.warnings, !warnings.isEmpty,
                        model.report.score.availability != .insufficientData {
                         // When the score is insufficient the LeadCard already lists these

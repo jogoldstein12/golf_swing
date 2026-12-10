@@ -32,17 +32,22 @@ enum MetricsBuilder {
 
         // Swing Plane deviation at P5 — ideal ±1.5° (neutral band), DTL only.
         if let dev = input.plane.deviationByPosition[.p5] {
-            out.append(MetricValue(label: "Swing Plane", value: dev, unit: "°",
-                                   ideal: -1.5...1.5, display: -12...12,
-                                   quality: planeQuality))
+            out.append(metric(.swingPlaneP5, dev, planeQuality))
         }
 
         // Tempo — backswing:downswing ratio, tour benchmark ~3:1 (SWING_MODEL.md #5).
+        // Its ± is propagated from checkpoint timing (each interval resolves to a
+        // sampled frame) when the frame interval is known.
         if input.timing.tempoBackswingSeconds > 0, input.timing.tempoDownswingSeconds > 0 {
-            let ratio = input.timing.tempoBackswingSeconds / input.timing.tempoDownswingSeconds
-            out.append(MetricValue(label: "Tempo", value: ratio, unit: ":1",
-                                   ideal: 2.7...3.3, display: 1.2...4.8,
-                                   quality: measured))
+            let back = input.timing.tempoBackswingSeconds
+            let down = input.timing.tempoDownswingSeconds
+            let ratio = back / down
+            let error = Self.frameInterval(input.frames).map {
+                MeasurementError(plusMinus: tempoError(ratio: ratio, backswing: back,
+                                                       downswing: down, frameInterval: $0),
+                                 basis: .frameTiming)
+            }
+            out.append(metric(.tempoRatio, ratio, measured, error: error))
         }
 
         // Shoulder / Hip turn at P4 (top) — magnitudes (sign is rotation direction,
@@ -55,14 +60,10 @@ enum MetricsBuilder {
         // untrusted-at-top clip is a false fault, not a measurement.
         if input.orientationTrustedAtP4 {
             if let chestTurn = input.chestDOF[.p4]?.turn {
-                out.append(MetricValue(label: "Shoulder Turn", value: abs(chestTurn), unit: "°",
-                                       ideal: 85...105, display: 0...140, higherIsBetter: true,
-                                       quality: measured))
+                out.append(metric(.shoulderTurnP4, abs(chestTurn), measured))
             }
             if let hipTurn = input.pelvisDOF[.p4]?.turn {
-                out.append(MetricValue(label: "Hip Turn", value: abs(hipTurn), unit: "°",
-                                       ideal: 38...55, display: 0...90, higherIsBetter: true,
-                                       quality: measured))
+                out.append(metric(.hipTurnP4, abs(hipTurn), measured))
             }
         }
 
@@ -70,12 +71,10 @@ enum MetricsBuilder {
         // 6DOF-adjacent number that does NOT need cross-frame stabilization) + how
         // much it changes by impact (bend delta, already relative to address).
         if let spineAtAddress = input.spineAngleAtAddressDeg {
-            out.append(MetricValue(label: "Spine Angle", value: spineAtAddress, unit: "°",
-                                   ideal: 28...40, display: 10...55, quality: measured))
+            out.append(metric(.spineAngleP1, spineAtAddress, measured))
         }
         if let bendChange = input.chestDOF[.p7]?.bend {
-            out.append(MetricValue(label: "Spine Angle Change at Impact", value: bendChange, unit: "°",
-                                   ideal: -4...4, display: -15...15, quality: measured))
+            out.append(metric(.spineAngleChangeP7, bendChange, measured))
         }
 
         // Pelvis sway — only meaningful from a view that can actually see it
@@ -83,16 +82,12 @@ enum MetricsBuilder {
         if input.view == .faceOn || input.view == .fused {
             let sways = input.pelvisDOF.values.map { abs($0.sway) }
             if let peak = sways.max() {
-                out.append(MetricValue(label: "Pelvis Sway", value: peak, unit: "in",
-                                       ideal: 0...2, display: 0...6, higherIsBetter: false,
-                                       quality: measured))
+                out.append(metric(.pelvisSwayMax, peak, measured))
             }
         }
         // Pelvis thrust at impact — only from down-the-line (or fused).
         if input.view == .downTheLine || input.view == .fused, let thrust = input.pelvisDOF[.p7]?.thrust {
-            out.append(MetricValue(label: "Pelvis Thrust at Impact", value: abs(thrust), unit: "in",
-                                   ideal: 0...1.5, display: 0...5, higherIsBetter: false,
-                                   quality: measured))
+            out.append(metric(.pelvisThrustP7, abs(thrust), measured))
         }
 
         // X-factor (shoulder-hip separation) at transition (P5) — the change in
@@ -103,11 +98,46 @@ enum MetricsBuilder {
         // band. Kept as an honest relative indicator; VALIDATION.md details the
         // bias.
         if let chestP5 = input.chestDOF[.p5]?.turn, let pelvisP5 = input.pelvisDOF[.p5]?.turn {
-            out.append(MetricValue(label: "X-Factor at Transition", value: abs(chestP5 - pelvisP5), unit: "°",
-                                   ideal: 35...50, display: 0...75, higherIsBetter: true,
-                                   quality: measured))
+            out.append(metric(.xFactorP5, abs(chestP5 - pelvisP5), measured))
         }
         return degradeForOrientation(out, orientationConfidence: quality.orientationConfidence)
+    }
+
+    // MARK: - Catalog-backed construction and measurement error
+
+    /// A metric from its catalog definition. Its ± is the given error, else the
+    /// definition's documented tolerance, else none (never an invented figure).
+    static func metric(_ id: MetricID, _ value: Double, _ quality: MeasurementQuality,
+                       error: MeasurementError? = nil) -> MetricValue {
+        guard let def = MetricCatalog.definition(id) else {
+            preconditionFailure("metric \(id) is not in MetricCatalog")
+        }
+        // Tolerances describe a clean measurement; an estimate or a withheld value
+        // carries no ± rather than one that understates its uncertainty.
+        guard quality.provenance == .measured else {
+            return MetricValue(def, value: value, quality: quality)
+        }
+        let documented = def.tolerance.map { MeasurementError(plusMinus: $0, basis: .validationTolerance) }
+        return MetricValue(def, value: value, quality: quality, error: error ?? documented)
+    }
+
+    /// Median sampled-frame interval (s), or nil with fewer than two frames.
+    static func frameInterval(_ frames: [PoseFrame]) -> Double? {
+        guard frames.count >= 2 else { return nil }
+        let deltas = zip(frames.dropFirst(), frames).map { $0.time - $1.time }.filter { $0 > 0 }.sorted()
+        guard !deltas.isEmpty else { return nil }
+        return deltas[deltas.count / 2]
+    }
+
+    /// ± of a tempo ratio when each of its two intervals is known to ±1 sampled frame:
+    /// first-order propagation of b/d, ratio·√((Δt/b)² + (Δt/d)²). Treating the two
+    /// intervals as independent is slightly generous to the shared P4 checkpoint, and
+    /// it's what makes 25–30 fps footage carry a ±0.3–0.4 band on a ~3:1 ratio.
+    static func tempoError(ratio: Double, backswing: Double, downswing: Double,
+                           frameInterval dt: Double) -> Double {
+        guard backswing > 0, downswing > 0, dt > 0 else { return 0 }
+        let rb = dt / backswing, rd = dt / downswing
+        return ratio * (rb * rb + rd * rd).squareRoot()
     }
 
     // MARK: - A2: orientation-aware per-metric provenance
@@ -118,7 +148,7 @@ enum MetricsBuilder {
     /// INDIVIDUALLY — not the whole report — so an honest read still surfaces the
     /// metrics that don't depend on orientation.
     static let orientationDependentMetrics: Set<String> =
-        ["Swing Plane", "Shoulder Turn", "Hip Turn", "X-Factor at Transition"]
+        Set(MetricCatalog.all.filter(\.dependsOnOrientation).map(\.label))
 
     /// Below this fraction of trusted-orientation frames a dependent metric can no
     /// longer be called `.measured` — it becomes an `.inferred` estimate shown with a
@@ -185,7 +215,8 @@ enum MetricsBuilder {
         guard orientationConfidence < orientationInferredThreshold else { return metrics }
         let withhold = orientationConfidence < orientationWithheldThreshold
         return metrics.map { metric in
-            guard orientationDependentMetrics.contains(metric.label) else { return metric }
+            guard metric.definition?.dependsOnOrientation
+                    ?? orientationDependentMetrics.contains(metric.label) else { return metric }
             let base = metric.quality
                 ?? MeasurementQuality(confidence: 0, coverage: 0, provenance: .measured)
             // Only degrade a genuinely measured value — never upgrade one already
@@ -201,6 +232,8 @@ enum MetricsBuilder {
                 provenance: withhold ? .unavailable : .inferred,
                 warnings: base.warnings + [caveat]
             )
+            // The documented ± describes a clean measurement, not an estimate.
+            metric.error = nil
             return metric
         }
     }
@@ -215,12 +248,20 @@ enum MetricsBuilder {
             let distance = value < lo ? lo - value : value - hi
             return max(0, 1 - distance / halfWidth)
         }
-        func metricScore(_ label: String) -> Double? {
-            guard let m = metrics.first(where: { $0.label == label }),
+        // Metric ids that actually contributed, per component (for the points-lost card).
+        var used: [MetricID] = []
+        func metricScore(_ id: MetricID) -> Double? {
+            guard let m = metrics.first(where: { $0.metricID == id }),
                   // A1/A2: a withheld metric (implausible, or orientation too weak to
                   // trust) is not evidence — it must not contribute to the score.
                   m.quality?.provenance != .unavailable else { return nil }
+            used.append(id)
             return bandScore(m.value, m.idealLow, m.idealHigh)
+        }
+        func scored(_ ids: [MetricID]) -> (scores: [Double], ids: [MetricID]) {
+            used = []
+            let scores = ids.compactMap(metricScore)
+            return (scores, used)
         }
 
         // Sequence order (30%): fraction of segments whose peak-time rank matches the
@@ -243,29 +284,30 @@ enum MetricsBuilder {
             sequenceScore = nil
         }
 
-        let planeScore = metricScore("Swing Plane")
-        let turnScore = [metricScore("Shoulder Turn"), metricScore("Hip Turn")].compactMap { $0 }
-        let turnAvg = turnScore.isEmpty ? nil : turnScore.reduce(0, +) / Double(turnScore.count)
-        let postureScore = [metricScore("Spine Angle"), metricScore("Spine Angle Change at Impact")].compactMap { $0 }
-        let postureAvg = postureScore.isEmpty
-            ? nil : postureScore.reduce(0, +) / Double(postureScore.count)
-        let tempoScore = metricScore("Tempo")
-
-        var available: [(String, Double, Double)] = []
-        if let sequenceScore { available.append(("Sequence", sequenceScore, 0.30)) }
-        if input.view != .faceOn, let planeScore {
-            available.append(("Plane", planeScore, 0.25))
+        func average(_ xs: [Double]) -> Double? {
+            xs.isEmpty ? nil : xs.reduce(0, +) / Double(xs.count)
         }
-        if let turnAvg { available.append(("Turn / 6DOF", turnAvg, 0.20)) }
-        if let postureAvg { available.append(("Posture", postureAvg, 0.15)) }
-        if let tempoScore { available.append(("Tempo", tempoScore, 0.10)) }
+        let plane = scored([.swingPlaneP5])
+        let turn = scored([.shoulderTurnP4, .hipTurnP4])
+        let posture = scored([.spineAngleP1, .spineAngleChangeP7])
+        let tempo = scored([.tempoRatio])
 
-        let weightTotal = available.reduce(0) { $0 + $1.2 }
+        var available: [(label: String, score: Double, weight: Double, ids: [MetricID])] = []
+        if let sequenceScore { available.append(("Sequence", sequenceScore, 0.30, [])) }
+        if input.view != .faceOn, let planeScore = plane.scores.first {
+            available.append(("Plane", planeScore, 0.25, plane.ids))
+        }
+        if let turnAvg = average(turn.scores) { available.append(("Turn / 6DOF", turnAvg, 0.20, turn.ids)) }
+        if let postureAvg = average(posture.scores) { available.append(("Posture", postureAvg, 0.15, posture.ids)) }
+        if let tempoScore = tempo.scores.first { available.append(("Tempo", tempoScore, 0.10, tempo.ids)) }
+
+        let weightTotal = available.reduce(0) { $0 + $1.weight }
         let components = available.map {
             SwingScore.Component(
-                label: $0.0,
-                score: $0.1,
-                weight: weightTotal > 0 ? $0.2 / weightTotal : 0
+                label: $0.label,
+                score: $0.score,
+                weight: weightTotal > 0 ? $0.weight / weightTotal : 0,
+                metricIDs: $0.ids
             )
         }
         let total = components.reduce(0.0) { $0 + $1.score * $1.weight }

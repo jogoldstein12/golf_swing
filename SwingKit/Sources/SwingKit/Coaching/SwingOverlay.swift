@@ -96,6 +96,11 @@ public enum SwingOverlay {
     /// The coachable metric a goal is grounded in, matched by label family. Reads
     /// `coachableMetrics` so a withheld metric is never resolved (and never drawn).
     static func resolveMetric(_ goal: CoachGoal, in report: SwingReport) -> MetricValue? {
+        // A goal that names its metric by id resolves exactly (or not at all — a
+        // withheld metric is not coachable, and label matching must not resurrect it).
+        if let id = goal.metricID, report.metric(id) != nil {
+            return report.coachableMetrics.first { $0.metricID == id }
+        }
         let target = goal.metricLabel.lowercased()
         // Prefer an exact/substring label match among the metrics still trusted.
         if let hit = report.coachableMetrics.first(where: {

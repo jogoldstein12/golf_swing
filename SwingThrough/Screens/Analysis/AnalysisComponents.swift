@@ -152,6 +152,8 @@ struct MeterRow: View {
     /// withheld metric — the caller resolves it through SwingComparison, which refuses
     /// to difference un-measured values.
     var delta: SwingComparison.MetricDelta? = nil
+    /// The pro reference zone for this metric, when a reference set is loaded.
+    var reference: ReferenceLookup? = nil
 
     /// A withheld metric renders as "Not measured" with its reason — never a number.
     private var isWithheld: Bool { m.quality?.provenance == .unavailable }
@@ -170,6 +172,12 @@ struct MeterRow: View {
                     (Text(trimmed(m.value)).foregroundStyle(Color.ink)
                         + Text(m.unit).font(Type.display(15)).foregroundStyle(Color.ink45))
                         .font(Type.display(26))
+                    if let plusMinus = MetricPresentation.plusMinus(m) {
+                        Text(plusMinus)
+                            .font(Type.ui(11))
+                            .foregroundStyle(Color.ink45)
+                            .accessibilityLabel("plus or minus \(plusMinus.dropFirst())")
+                    }
                 }
             }
             if isWithheld {
@@ -195,6 +203,26 @@ struct MeterRow: View {
                     }
                 }
                 .frame(height: 10)
+                if let reference {
+                    let zone = MetricPresentation.fill(reference.range.typicalZone, on: m)
+                    GeometryReader { geo in
+                        Capsule().fill(Color.pine.opacity(0.55))
+                            .frame(width: max(2, (zone.upperBound - zone.lowerBound) * geo.size.width), height: 3)
+                            .offset(x: zone.lowerBound * geo.size.width)
+                    }
+                    .frame(height: 3)
+                    .padding(.top, -8)
+                    Text(MetricPresentation.referenceCaption(reference, unit: m.unit))
+                        .font(Type.ui(11))
+                        .foregroundStyle(Color.pine)
+                        .padding(.top, -8)
+                }
+                if let caption = MetricPresentation.verdictCaption(m) {
+                    Text(caption)
+                        .font(Type.ui(12))
+                        .lineSpacing(2)
+                        .foregroundStyle(Color.ink45)
+                }
                 if let delta {
                     DeltaBadge(delta: delta, caption: "vs last")
                 }
@@ -228,6 +256,7 @@ struct MeterRow: View {
 struct MetricsSection: View {
     let report: SwingReport
     var priorReport: SwingReport? = nil
+    var referenceSet: ProReferenceSet? = ProReferenceStore.bundled
     @State private var expanded = false
 
     /// Keep the first three metrics up front (falls back to however many exist).
@@ -239,7 +268,7 @@ struct MetricsSection: View {
         VStack(spacing: 0) {
             ForEach(Array(headline.enumerated()), id: \.element.label) { i, m in
                 if i > 0 { Hairline() }
-                MeterRow(m: m, delta: delta(for: m))
+                MeterRow(m: m, delta: delta(for: m), reference: reference(for: m))
             }
             if !rest.isEmpty {
                 Hairline()
@@ -247,7 +276,7 @@ struct MetricsSection: View {
                     VStack(spacing: 0) {
                         ForEach(Array(rest.enumerated()), id: \.element.label) { _, m in
                             Hairline()
-                            MeterRow(m: m)
+                            MeterRow(m: m, reference: reference(for: m))
                         }
                     }
                 } label: {
@@ -259,6 +288,10 @@ struct MetricsSection: View {
                 .accessibilityIdentifier("seeAllMeasurements")
             }
         }
+    }
+
+    private func reference(for m: MetricValue) -> ReferenceLookup? {
+        MetricPresentation.reference(for: m, in: report, set: referenceSet)
     }
 
     private func delta(for m: MetricValue) -> SwingComparison.MetricDelta? {
@@ -306,6 +339,46 @@ struct ScoreBlock: View {
                     .frame(maxWidth: 170, alignment: .trailing)
                     .padding(.top, 6)
             }
+        }
+    }
+}
+
+// MARK: - What cost points
+
+/// The Swing Score's components ranked by points lost, each naming the measured metrics
+/// behind it. Draws nothing when the score is withheld or no component cost ≥ 0.5 points.
+struct PointsLostCard: View {
+    let report: SwingReport
+
+    var body: some View {
+        let items = MetricPresentation.pointsLostRows(report)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                MicroLabel("What cost points")
+                    .padding(.bottom, 6)
+                ForEach(Array(items.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Hairline() }
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(row.label)
+                                .font(Type.ui(14, .medium))
+                                .foregroundStyle(Color.ink)
+                            if let detail = row.detail {
+                                Text(detail)
+                                    .font(Type.ui(12))
+                                    .foregroundStyle(Color.ink45)
+                            }
+                        }
+                        Spacer(minLength: 12)
+                        Text(row.points)
+                            .font(Type.display(22))
+                            .foregroundStyle(Color.brickText)
+                    }
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .accessibilityIdentifier("pointsLostCard")
         }
     }
 }
