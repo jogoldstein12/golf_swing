@@ -29,6 +29,19 @@ jobs:
       - name: Surface failures
         if: failure()
         run: tools/ci_annotate.sh "$RUNNER_TEMP/swingkit.log"
+      # The accuracy fixture runs the real Vision pipeline, whose pose output varies by
+      # host. When the suite fails on a pull request, run that fixture against the base
+      # branch too, so the log says whether the change moved a number or this runner
+      # simply reads the clip differently.
+      - name: Accuracy fixture on the base branch
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth 1 origin "$BASE_REF"
+          git worktree add "$RUNNER_TEMP/base" FETCH_HEAD
+          cd "$RUNNER_TEMP/base/SwingKit"
+          swift test --filter AccuracyRegressionTests 2>&1 | grep -E "error:|Executed|passed|failed|skipped" || true
 
   app:
     name: iOS app (Simulator build + tests)
