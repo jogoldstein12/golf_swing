@@ -37,10 +37,13 @@ public struct HoleResult: Equatable, Sendable {
     public var entry: HoleEntry
     /// Handicap strokes received on this hole (negative = given back, plus handicap).
     public var strokes: Int
+    /// The most this hole can count for handicap purposes: net double bogey with a
+    /// handicap, par + 5 for a golfer who doesn't have one yet (WHS Rule 3.1).
+    public var maximumScore: Int
     public var net: Int { entry.gross - strokes }
     public var stableford: Int { Handicap.stablefordPoints(gross: entry.gross, par: hole.par, strokes: strokes) }
-    /// The score that counts for handicap purposes (capped at net double bogey).
-    public var adjusted: Int { min(entry.gross, Handicap.netDoubleBogey(par: hole.par, strokes: strokes)) }
+    /// The score that counts for handicap purposes (capped at `maximumScore`).
+    public var adjusted: Int { min(entry.gross, maximumScore) }
     public var toPar: Int { entry.gross - hole.par }
     /// On the green in regulation: reached in par − 2 strokes or fewer. nil without putts.
     public var greenInRegulation: Bool? {
@@ -103,12 +106,16 @@ public struct RoundScore: Equatable, Sendable {
 public enum RoundScoring {
     /// Scores a card. `entries` is keyed by hole number; holes without an entry (or with
     /// a non-positive score) are simply not played yet. Strokes are allocated across the
-    /// whole card from `handicap` (nil = gross only, every hole receives 0).
+    /// whole card from `handicap` (nil = gross only, every hole receives 0, and the
+    /// handicap-adjusted score caps each hole at par + 5 instead of net double bogey).
     public static func score(card: [HoleSpec], entries: [Int: HoleEntry], handicap: Int?) -> RoundScore {
         let strokes = Handicap.strokeAllocation(handicap: handicap ?? 0, strokeIndexes: card.map(\.strokeIndex))
         let results = zip(card, strokes).compactMap { hole, strokes -> HoleResult? in
             guard let entry = entries[hole.number], entry.gross > 0 else { return nil }
-            return HoleResult(hole: hole, entry: entry, strokes: strokes)
+            let maximum = handicap == nil
+                ? Handicap.maximumScoreWithoutHandicap(par: hole.par)
+                : Handicap.netDoubleBogey(par: hole.par, strokes: strokes)
+            return HoleResult(hole: hole, entry: entry, strokes: strokes, maximumScore: maximum)
         }
         return RoundScore(holes: results, holesOnCard: card.count, handicap: handicap)
     }

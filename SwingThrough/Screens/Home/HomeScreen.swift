@@ -34,6 +34,7 @@ struct HomeScreen: View {
     var onOpen: (SwingRecord) -> Void = { _ in }
     var onDrills: () -> Void = {}
     var onProgress: () -> Void = {}
+    var onRounds: () -> Void = {}
     var onRetryDraft: (UUID) -> Void = { _ in }
     var onDiscardDraft: (UUID) -> Void = { _ in }
 
@@ -67,6 +68,8 @@ struct HomeScreen: View {
                         if !swings.isEmpty {
                             navigationRow("Progress", caption: "Trends by club", identifier: "progress", action: onProgress)
                         }
+                        navigationRow("On the course", caption: "Scorecard · handicap · shot distance",
+                                      identifier: "rounds", action: onRounds)
                         drillsRow
                     }
                     .padding(.top, 26)

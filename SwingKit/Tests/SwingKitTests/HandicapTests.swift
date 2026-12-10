@@ -290,4 +290,19 @@ final class HandicapTests: XCTestCase {
         XCTAssertEqual(CourseGeometry.playsLikeYards(yards: 150, elevationChangeFeet: 0), 150)
         XCTAssertEqual(CourseGeometry.playsLikeYards(yards: 5, elevationChangeFeet: -60), 0)
     }
+
+    func testHoleMaximumWithoutAHandicapIsParPlusFive() {
+        let card = RoundScoring.placeholderCard(holes: 18, par: 72)
+        var entries: [Int: HoleEntry] = [:]
+        for hole in card { entries[hole.number] = HoleEntry(gross: 5) }
+        entries[1] = HoleEntry(gross: 12)
+        // No handicap: the 12 counts as 9. Gross 97 → adjusted 94.
+        let gross = RoundScoring.score(card: card, entries: entries, handicap: nil)
+        XCTAssertEqual(gross.holes[0].maximumScore, 9)
+        XCTAssertEqual(gross.adjustedGross, 94)
+        // Scratch (handicap 0) is a handicap: net double bogey applies, the 12 counts as 6.
+        let scratch = RoundScoring.score(card: card, entries: entries, handicap: 0)
+        XCTAssertEqual(scratch.holes[0].maximumScore, 6)
+        XCTAssertEqual(scratch.adjustedGross, 91)
+    }
 }

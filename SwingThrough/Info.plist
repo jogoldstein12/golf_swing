@@ -22,6 +22,8 @@
 	<string>1</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Swing Through records your swing to measure it. Video is analyzed on this device.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Swing Through uses your location only while you measure how far a shot went. It is never saved.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Import a swing video from your library for analysis.</string>
 	<key>UIAppFonts</key>

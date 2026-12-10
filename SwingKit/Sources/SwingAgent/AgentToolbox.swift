@@ -308,7 +308,7 @@ public enum AgentToolbox {
 
     static let scoreRound = AgentTool(
         name: "score_round", title: "Score a round",
-        description: "Scores a card hole by hole: gross and net totals, Stableford points, strokes received per hole, the handicap-adjusted gross (each hole capped at net double bogey) and, for a complete 18 holes with a course and slope rating, the score differential. Includes greens, fairways and putts where given.",
+        description: "Scores a card hole by hole: gross and net totals, Stableford points, strokes received per hole, the handicap-adjusted gross (each hole capped at net double bogey, or at par + 5 when no handicap is given) and, for a complete 18 holes with a course and slope rating, the score differential. Includes greens, fairways and putts where given.",
         inputSchema: Schema.object([
             "holes": Schema.array("The card, in the order played.", items: Schema.object([
                 "par": Schema.integer("Par for the hole (3–6)."),

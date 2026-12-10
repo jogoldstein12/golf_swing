@@ -48,6 +48,12 @@ coaches you through what it found, in priority order, grounded in those numbers.
   sufficient and uses view-appropriate components (face-on swings are not penalized for
   missing down-the-line plane data); a "What cost points" card ranks the components by
   points lost, naming the metrics behind each.
+- **What each number means** — tap any measurement for its sheet: the reading with its ±,
+  a plain-language verdict for *this* swing (in range, on the edge, or a fault, and which
+  way), why the metric matters, the drill for it, how far to trust it, and its trend with
+  that club. The measurements block leads with a tally ("9 checks · 6 in range · 1 on the
+  edge · 2 to work on"). The wording comes from one knowledge base in SwingKit
+  (`SwingKnowledge`, `SwingFindings`), so the app, the CLI and agents all say the same thing.
 - **Pro reference ranges** — `swingctl reference` turns our own analyses of pro swings into
   per-metric tour ranges (typical zone, full range, swing count, by view and cohort). When
   a `pro_reference.json` ships in the app, each meter shows the tour zone; none ships until
@@ -57,6 +63,19 @@ coaches you through what it found, in priority order, grounded in those numbers.
   "Working on" and clears itself once that metric holds inside its band across your next
   same-club swings ("fixed"). It never resolves off a different club/view or a swing whose
   metric couldn't be measured.
+- **Progress** — per club and camera view: score trend, the recurring pattern and what is
+  holding up in words, and every measurement as a sparkline against its ideal band. A
+  measurement is only called improving or slipping when the shift is larger than its ±.
+- **Share card** — one swing as a single designed image (score, headline, four readings,
+  the checks tally). Image only: it is built from the report's numbers, so the video, the
+  pose tracks and location cannot end up in it.
+- **On the course** — a scorecard (gross, net, Stableford, putts, fairways, greens,
+  penalties), a handicap estimate from your rounds, and GPS shot distance. Strokes
+  received, net double bogey, score differentials and the index table follow the World
+  Handicap System arithmetic in SwingKit (`Handicap`, `RoundScoring`). There is no course
+  database: you type the rating and slope printed on your scorecard, or leave them blank
+  and just keep score. Shot distance carries its GPS ± and is withheld when the position
+  is too loose to measure from.
 - **History & drills** — swing gallery with score trend; a drill library where the
   drills prescribed for *your* faults lead.
 
@@ -66,7 +85,9 @@ coaches you through what it found, in priority order, grounded in those numbers.
 project.yml          XcodeGen project spec (tools/bin/xcodegen/bin/xcodegen generate)
 SwingThrough/        iOS app — screens, capture, avatar, store, design system
 SwingKit/            Swift package — the entire measurement + coaching engine
+  Sources/SwingAgent/ the same engine as MCP tools (JSON-RPC server, no dependencies)
   Sources/swingctl/  macOS CLI over the same pipeline (the accuracy-validation loop)
+.github/workflows/   CI: package tests on macOS, app build + unit + UI tests in the Simulator
 SwingThroughUITests/ scripted drive tests for recorded frame-level UI verification
 reference/           the original React design prototype (frozen visual spec)
 samples/             real swing footage for validation (gitignored → samples/fetch.sh)
@@ -106,7 +127,7 @@ sample swing (gallery → "Sample") that exercises every surface. On a device, c
 and the full measurement pipeline run for real.
 
 **Dev routing** (screenshot/verification hooks, via `SIMCTL_CHILD_` env on launch):
-`ST_SCREEN=avatar|capture|analysis|settings|drills|analyzing`, `ST_POS=p1…p10`,
+`ST_SCREEN=avatar|capture|analysis|settings|drills|analyzing|progress|rounds|scorecard|shot`, `ST_POS=p1…p10`,
 `ST_PANE=avatar|split`, `ST_SCROLL=metrics|bottom`, `ST_FEED=file` (capture from the
 bundled clip), `ST_RUN_SAMPLE=1` (device-only end-to-end run of the sample).
 
@@ -128,6 +149,34 @@ cd SwingKit && swift build -c release && swift test
 assessment of each detected checkpoint. Treat it as the acceptance test for the
 measurement layer.
 
+### Agent access (MCP)
+
+`swingctl mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io)
+server over stdio, so an agent can analyze and discuss a swing with the same engine the
+app uses. Everything runs on the Mac; no video or report is uploaded by the server.
+
+```sh
+.build/release/swingctl mcp --tools        # list the tools
+claude mcp add swing-through -- "$PWD/.build/release/swingctl" mcp
+```
+
+Thirteen tools: `analyze_swing` (video → report JSON on disk), `get_swing_summary`,
+`get_swing_findings`, `get_coaching_plan`, `compare_swings`, `list_metrics`,
+`explain_metric`, `get_pro_reference`, and the on-course arithmetic (`course_handicap`,
+`score_round`, `handicap_index`, `shot_distance`, `recommend_tees`). Withheld metrics come
+back as `null` with the reason, never as a number; an unavailable score has a `null`
+total. The server and every tool except the Vision-backed `analyze_swing` are covered by
+`SwingAgentTests`, which run anywhere `swift test` does.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request: `swift test` for the package on
+macOS, then XcodeGen, an iOS Simulator build, the unit tests and the UI tests. The UI
+tests keep named screenshots (home, analysis, measurement detail, share card, progress,
+rounds, scorecard, shot distance); download the run's `screens` artifact to look through
+them. When the package job fails, CI reruns the accuracy fixture on the base branch so a
+change in the runner's Vision build can be told apart from a regression.
+
 ### Claude coaching key
 
 Never compiled in. Either export `ANTHROPIC_API_KEY` (CLI / `SIMCTL_CHILD_ANTHROPIC_API_KEY`
@@ -143,6 +192,11 @@ storage. Cancelled/interrupted analyses retain their source for explicit retry o
 Long-press a history row to correct club/angle or delete that swing; Settings includes a
 confirmed “Delete all local swing data” action. Debug diagnostics contain timings and
 stable categories, never media, pose coordinates, coaching text, or file paths.
+
+Rounds are one JSON file in the app's Application Support folder, separate from the swing
+library; a file that can't be read is set aside rather than overwritten. Location is
+requested only when you open shot distance, read only while that sheet is open, and never
+stored with a round, a swing or anything else.
 
 ## Design language
 
@@ -165,6 +219,15 @@ verified frame-by-frame from screen recordings (see `SwingThroughUITests/DriveTe
 - **Kinematic-sequence order and total score are confidence-gated**: when coverage or
   body orientation is inadequate, unavailable components are omitted and the app shows
   a clear limited-data state instead of neutral-filled precision.
+- **The handicap figure is an estimate, not an official Handicap Index.** It applies the
+  differential formula and the lowest-N table to the rounds saved in the app, with net
+  double bogey as the hole maximum (par + 5 when no index was entered). It does not apply a playing-conditions adjustment, the
+  soft or hard cap, exceptional-score reductions, or combine 9-hole rounds.
+- **Shot distance is phone GPS**: a straight line between two fixes, typically good to a
+  few yards in the open and worse under trees. It needs a device; the Simulator shows a
+  canned reading only under `ST_SCREEN=shot`.
+- **The new screens are verified by build and UI tests in CI, not yet by eye on a device.**
+  Layout, spacing and motion on real hardware still need a pass.
 - Real-device testing (camera formats, thresholds against live golfers, thermal/perf)
   hasn't happened yet — everything device-side is structured but sim/CLI-verified only.
 
@@ -177,15 +240,18 @@ verified frame-by-frame from screen recordings (see `SwingThroughUITests/DriveTe
   thresholds against live swings, battery/thermal behavior, and capture haptics.
 - Onboarding: first-run camera-setup walkthrough (height, distance, angle) with the
   live checklist.
-- Share/export: a designed swing card (score, plane callout, one goal) as an image.
+- Share card follow-ups: a key-frame variant (needs a decision on whether a video frame
+  may ever leave the phone) and per-platform sizes.
 
 **Mid-term**
 - Club/shaft tracking at high frame rates (line detection through the downswing) for
   true shaft-plane deviation and club speed; contact-quality inference.
 - Pro-comparison mode: bundled reference swings, ghost-overlaid and checkpoint-synced
   on both video and 3D (GhostTrack API is already in the avatar).
-- Per-club history, filters, and trend analytics; goal streaks building on the shipped
-  per-focus "fixed" resolution.
+- Gallery filters by club; goal streaks building on the shipped per-focus "fixed"
+  resolution and the per-club progress screen.
+- On the course: a hole-by-hole yardage book the golfer builds by marking greens once,
+  9-hole differentials, and stroke-index entry from a photographed scorecard.
 - Claude coaching continuity: session memory of prior goals (context field exists),
   progression narratives, drill follow-ups.
 - Face-on-specific measurements: sway/weight-shift emphasis, head stability box.

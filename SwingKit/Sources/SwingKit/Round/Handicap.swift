@@ -86,6 +86,9 @@ public enum Handicap {
     /// The most a hole can count toward a handicap score: par + 2 + strokes received.
     public static func netDoubleBogey(par: Int, strokes: Int) -> Int { par + 2 + strokes }
 
+    /// The hole maximum for a golfer with no handicap yet: par + 5 (WHS Rule 3.1a).
+    public static func maximumScoreWithoutHandicap(par: Int) -> Int { par + 5 }
+
     /// Stableford points for a hole: 2 for net par, +1 per stroke better, never below 0.
     public static func stablefordPoints(gross: Int, par: Int, strokes: Int) -> Int {
         max(0, 2 + par - (gross - strokes))

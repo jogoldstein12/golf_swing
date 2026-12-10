@@ -1,6 +1,6 @@
 // App root: Home (gallery) → Analysis, with capture as a full-screen cover and the
 // analyzing run bridging the two. Dev routing via env vars lets any surface be
-// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress,
+// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|shot,
 // ST_POS=p1..p10, ST_SCROLL=metrics|bottom.
 import SwiftData
 import SwiftUI
@@ -10,7 +10,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \SwingRecord.date, order: .reverse) private var swings: [SwingRecord]
 
-    enum Route: Hashable { case drills, progress }
+    enum Route: Hashable { case drills, progress, rounds }
 
     /// A goal handed off to the drill-detail (practice loop) page, carrying the swing's
     /// club + view so the pinned focus is scoped correctly. CoachGoal isn't Hashable, so
@@ -56,8 +56,17 @@ struct RootView: View {
         return AnalysisModel(report: report, videoURL: demo.videoURL, videoSize: demo.videoSize)
     }()
 
+    /// The golfer's rounds. Under the on-course dev screens it is an in-memory sample log,
+    /// so screenshots and UI tests never read or write real rounds.
+    @State private var roundStore: RoundStore
+
     init(startupWarning: String? = nil) {
         self.startupWarning = startupWarning
+        let screen = ProcessInfo.processInfo.environment["ST_SCREEN"]
+        let isRoundsPreview = screen == "rounds" || screen == "scorecard"
+        _roundStore = State(initialValue: isRoundsPreview
+            ? RoundStore(preview: DemoRounds.sample())
+            : RoundStore(url: RoundStore.defaultURL))
     }
 
     var body: some View {
@@ -69,6 +78,11 @@ struct RootView: View {
         case "settings": SettingsSheet()
         case "drills": DrillsScreen()
         case "progress": ProgressScreen(previewReports: DemoData.progressHistory())
+        case "rounds": RoundsScreen(store: roundStore)
+        case "scorecard": ScorecardScreen(store: roundStore, roundID: DemoRounds.inProgressID)
+        case "shot": ShotMeasureSheet(preview: (
+            start: LocationFix(point: GeoPoint(latitude: 40.0, longitude: -75.0), accuracyMeters: 3),
+            current: LocationFix(point: GeoPoint(latitude: 40.0013, longitude: -75.0), accuracyMeters: 4)))
         case "analyzing": AnalyzingScreen(progress: 0.55, phase: "Measuring plane and sequence")
         case "analysisLowConf": lowConfidenceAnalysisView
         default:
@@ -88,6 +102,7 @@ struct RootView: View {
                 onOpen: { path.append($0) },
                 onDrills: { path.append(Route.drills) },
                 onProgress: { path.append(Route.progress) },
+                onRounds: { path.append(Route.rounds) },
                 onRetryDraft: retry,
                 onDiscardDraft: confirmDiscard
             )
@@ -121,6 +136,10 @@ struct RootView: View {
                         .toolbar(.hidden, for: .navigationBar)
                 case .progress:
                     ProgressScreen(onBack: { path.removeLast() })
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar(.hidden, for: .navigationBar)
+                case .rounds:
+                    RoundsScreen(store: roundStore, onBack: { path.removeLast() })
                         .navigationBarBackButtonHidden(true)
                         .toolbar(.hidden, for: .navigationBar)
                 }
