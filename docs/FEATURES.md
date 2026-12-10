@@ -41,6 +41,14 @@
 - Pro comparison overlay; progress trends; drill library keyed to detected faults.
 - Native SwiftUI build (Apple Vision on-device pose) via the master Fable prompt.
 
+### Shipped since this benchmark
+Beyond the list above, the native app now has: a per-measurement explanation sheet with
+± error, verdict, drill and trend; a per-club progress screen; an image-only share card;
+pro reference ranges built from our own analyses (`swingctl reference`); an on-course
+scorecard with net and Stableford scoring, a handicap estimate and GPS shot distance; and
+`swingctl mcp`, which exposes the same engine to agents as local MCP tools. See the
+README for what each does and its limits.
+
 ## Technical approach (accuracy-first)
 Pose estimation (in-browser MediaPipe now; Apple Vision on native) → 3D joint tracks →
 biomechanics per `SWING_MODEL.md` → scored metrics → overlays on video + 3D figure →
