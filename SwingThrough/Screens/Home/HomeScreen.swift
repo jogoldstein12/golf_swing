@@ -111,6 +111,20 @@ struct HomeScreen: View {
     @State private var sampleUnavailable = false
     @State private var pendingDeleteID: UUID?
     @State private var showDeleteConfirmation = false
+    /// Gallery filter and sort. Deliberately not persisted: a filter that survived a
+    /// relaunch would make swings look missing.
+    @State private var clubFilter: String?
+    @State private var librarySort: LibrarySort = .newest
+
+    private var libraryItems: [LibraryItem] {
+        swings.map { LibraryItem(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }
+    }
+
+    /// The swings the gallery shows, after SwingLibrary's filter and sort.
+    private var visibleSwings: [SwingRecord] {
+        let byID = Dictionary(swings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return SwingLibrary.visible(libraryItems, club: clubFilter, sort: librarySort).compactMap { byID[$0.id] }
+    }
 
     private static let editableClubs = [
         "Driver", "3 Wood", "5 Wood", "Hybrid", "5 Iron", "6 Iron", "7 Iron",
@@ -249,13 +263,49 @@ struct HomeScreen: View {
     }
 
     private var swingList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let items = libraryItems
+        let shown = visibleSwings
+        let activeClub = SwingLibrary.resolvedClub(clubFilter, in: items)
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 MicroLabel("History")
                 Spacer()
+                if SwingLibrary.offersSort(items) {
+                    Button {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) { librarySort = librarySort.next }
+                    } label: {
+                        MicroLabel(librarySort.label, color: .ink70, size: 9)
+                            .padding(.vertical, 6)
+                            .padding(.leading, 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("Sorted by \(librarySort.label.lowercased())")
+                    .accessibilityHint("Changes the order")
+                    .accessibilityIdentifier("librarySort")
+                }
             }
             .padding(.bottom, 6)
-            ForEach(Array(swings.enumerated()), id: \.element.id) { i, s in
+            if SwingLibrary.offersClubFilter(items) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        clubChip("All", count: items.count, isSelected: activeClub == nil) { clubFilter = nil }
+                        ForEach(SwingLibrary.clubs(items)) { option in
+                            clubChip(option.club, count: option.count, isSelected: activeClub == option.club) {
+                                clubFilter = option.club
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+                Text(SwingLibrary.summaryLine(shown.map { LibraryItem(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }))
+                    .font(Type.ui(12))
+                    .foregroundStyle(Color.ink45)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier("librarySummary")
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                 if i > 0 { Hairline() }
                 Button { onOpen(s) } label: { SwingRow(record: s) }
                     .buttonStyle(PressScaleStyle())
@@ -277,6 +327,28 @@ struct HomeScreen: View {
                     }
             }
         }
+    }
+
+    private func clubChip(_ title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) { action() }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(Type.ui(12, .medium))
+                Text("\(count)")
+                    .font(Type.ui(11))
+                    .opacity(0.6)
+            }
+            .foregroundStyle(isSelected ? Color.bone : Color.ink70)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(isSelected ? Color.ink : Color.sand))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("\(title), \(count) \(count == 1 ? "swing" : "swings")")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("clubFilter")
     }
 
     private var drillsRow: some View {

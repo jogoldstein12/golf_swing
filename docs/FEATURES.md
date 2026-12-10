@@ -44,6 +44,8 @@
 ### Shipped since this benchmark
 Beyond the list above, the native app now has: a per-measurement explanation sheet with
 ± error, verdict, drill and trend; a per-club progress screen; an image-only share card;
+a key-frames sheet (checkpoint stills with their readings, exportable as one image); a
+gallery filter by club with a newest/best-score sort;
 pro reference ranges built from our own analyses (`swingctl reference`); an on-course
 scorecard with net and Stableford scoring, a handicap estimate and GPS shot distance; and
 `swingctl mcp`, which exposes the same engine to agents as local MCP tools. See the

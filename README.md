@@ -69,6 +69,12 @@ coaches you through what it found, in priority order, grounded in those numbers.
 - **Share card** — one swing as a single designed image (score, headline, four readings,
   the checks tally). Image only: it is built from the report's numbers, so the video, the
   pose tracks and location cannot end up in it.
+- **Key frames** — the swing's checkpoints as stills from your own video, each captioned
+  with the measurements taken there (out-of-range readings first; a withheld measurement
+  never appears). Address, Top, Impact and Finish by default, or all ten. Tap a frame to
+  jump the analysis to it. The frames can be shared as one contact-sheet image: this is
+  the one export that contains video stills, it only happens through the share sheet,
+  and the screen says so beforehand.
 - **On the course** — a scorecard (gross, net, Stableford, putts, fairways, greens,
   penalties), a handicap estimate from your rounds, and GPS shot distance. Strokes
   received, net double bogey, score differentials and the index table follow the World
@@ -76,8 +82,9 @@ coaches you through what it found, in priority order, grounded in those numbers.
   database: you type the rating and slope printed on your scorecard, or leave them blank
   and just keep score. Shot distance carries its GPS ± and is withheld when the position
   is too loose to measure from.
-- **History & drills** — swing gallery with score trend; a drill library where the
-  drills prescribed for *your* faults lead.
+- **History & drills** — swing gallery with score trend, filtered by club and sorted by
+  newest or best score once there is more than one club to choose between; a drill
+  library where the drills prescribed for *your* faults lead.
 
 ## Repo layout
 
@@ -127,7 +134,8 @@ sample swing (gallery → "Sample") that exercises every surface. On a device, c
 and the full measurement pipeline run for real.
 
 **Dev routing** (screenshot/verification hooks, via `SIMCTL_CHILD_` env on launch):
-`ST_SCREEN=avatar|capture|analysis|settings|drills|analyzing|progress|rounds|scorecard|shot`, `ST_POS=p1…p10`,
+`ST_SCREEN=avatar|capture|analysis|settings|drills|analyzing|progress|rounds|scorecard|shot|library`
+(`library` is the home screen over a seeded in-memory gallery), `ST_POS=p1…p10`,
 `ST_PANE=avatar|split`, `ST_SCROLL=metrics|bottom`, `ST_FEED=file` (capture from the
 bundled clip), `ST_RUN_SAMPLE=1` (device-only end-to-end run of the sample).
 
@@ -173,7 +181,7 @@ total. The server and every tool except the Vision-backed `analyze_swing` are co
 `.github/workflows/ci.yml` runs on every pull request: `swift test` for the package on
 macOS, then XcodeGen, an iOS Simulator build, the unit tests and the UI tests. The UI
 tests keep named screenshots (home, analysis, measurement detail, share card, progress,
-rounds, scorecard, shot distance); download the run's `screens` artifact to look through
+rounds, scorecard, shot distance, gallery filter, key frames); download the run's `screens` artifact to look through
 them. When the package job fails, CI reruns the accuracy fixture on the base branch so a
 change in the runner's Vision build can be told apart from a regression.
 
@@ -192,6 +200,10 @@ storage. Cancelled/interrupted analyses retain their source for explicit retry o
 Long-press a history row to correct club/angle or delete that swing; Settings includes a
 confirmed “Delete all local swing data” action. Debug diagnostics contain timings and
 stable categories, never media, pose coordinates, coaching text, or file paths.
+
+Nothing is uploaded automatically. Two things can leave the phone, both only through the
+system share sheet when you choose to: the share card (numbers only) and the key-frames
+image, which is the one export that contains stills from your video.
 
 Rounds are one JSON file in the app's Application Support folder, separate from the swing
 library; a file that can't be read is set aside rather than overwritten. Location is
@@ -240,16 +252,15 @@ verified frame-by-frame from screen recordings (see `SwingThroughUITests/DriveTe
   thresholds against live swings, battery/thermal behavior, and capture haptics.
 - Onboarding: first-run camera-setup walkthrough (height, distance, angle) with the
   live checklist.
-- Share card follow-ups: a key-frame variant (needs a decision on whether a video frame
-  may ever leave the phone) and per-platform sizes.
+- Share card and key-frame sheet follow-ups: per-platform image sizes.
 
 **Mid-term**
 - Club/shaft tracking at high frame rates (line detection through the downswing) for
   true shaft-plane deviation and club speed; contact-quality inference.
 - Pro-comparison mode: bundled reference swings, ghost-overlaid and checkpoint-synced
   on both video and 3D (GhostTrack API is already in the avatar).
-- Gallery filters by club; goal streaks building on the shipped per-focus "fixed"
-  resolution and the per-club progress screen.
+- Goal streaks building on the shipped per-focus "fixed" resolution and the per-club
+  progress screen.
 - On the course: a hole-by-hole yardage book the golfer builds by marking greens once,
   9-hole differentials, and stroke-index entry from a photographed scorecard.
 - Claude coaching continuity: session memory of prior goals (context field exists),

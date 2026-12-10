@@ -1,7 +1,8 @@
 // App root: Home (gallery) → Analysis, with capture as a full-screen cover and the
 // analyzing run bridging the two. Dev routing via env vars lets any surface be
-// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|shot,
-// ST_POS=p1..p10, ST_SCROLL=metrics|bottom.
+// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|shot|library,
+// ST_POS=p1..p10, ST_SCROLL=metrics|bottom. `library` is the real home screen over a
+// seeded in-memory gallery (the app swaps the container; see DemoLibrary).
 import SwiftData
 import SwiftUI
 import SwingKit
@@ -85,6 +86,7 @@ struct RootView: View {
             current: LocationFix(point: GeoPoint(latitude: 40.0013, longitude: -75.0), accuracyMeters: 4)))
         case "analyzing": AnalyzingScreen(progress: 0.55, phase: "Measuring plane and sequence")
         case "analysisLowConf": lowConfidenceAnalysisView
+        case "library": main
         default:
             if env["ST_POS"] != nil || env["ST_SCROLL"] != nil {
                 demoAnalysisView

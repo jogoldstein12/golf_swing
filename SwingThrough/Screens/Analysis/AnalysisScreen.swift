@@ -12,6 +12,7 @@ struct AnalysisScreen: View {
     /// so the two views can never disagree about what's drawn.
     @State private var showAdvancedOverlay = false
     @State private var showShare = false
+    @State private var showKeyFrames = false
     var onBack: (() -> Void)? = nil
     var onRecord: () -> Void = {}
     /// Open the drill-detail (practice loop) page for a goal. Wired by RootView.
@@ -167,6 +168,19 @@ struct AnalysisScreen: View {
             Spacer()
             MicroLabel(model.report.club, color: .ink70)
             Button {
+                showKeyFrames = true
+            } label: {
+                FramesGlyph()
+                    .stroke(Color.ink70, style: .init(lineWidth: 1.3, lineJoin: .round))
+                    .frame(width: 12, height: 12)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Key frames")
+            .accessibilityIdentifier("keyFrames")
+            Button {
                 showShare = true
             } label: {
                 ShareGlyph()
@@ -184,6 +198,12 @@ struct AnalysisScreen: View {
             ShareCardSheet(content: ShareCardContent.make(
                 report: model.report,
                 dateText: model.report.date.formatted(.dateTime.day().month(.wide).year())))
+        }
+        .sheet(isPresented: $showKeyFrames) {
+            KeyFramesSheet(
+                report: model.report, videoURL: model.videoURL, videoSize: model.videoSize,
+                dateText: model.report.date.formatted(.dateTime.day().month(.wide).year()),
+                onSelect: { model.select($0) })
         }
     }
 
