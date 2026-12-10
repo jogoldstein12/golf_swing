@@ -9,6 +9,12 @@ struct SwingThroughApp: App {
     init() {
         MetricKitMonitor.shared.start()
         let schema = Schema(versionedSchema: SwingThroughSchemaV3.self)
+        // Dev screen: a seeded in-memory gallery, so the on-device store is never opened.
+        if ProcessInfo.processInfo.environment["ST_SCREEN"] == "library" {
+            modelContainer = DemoLibrary.container()
+            persistenceWarning = nil
+            return
+        }
         do {
             let configuration = ModelConfiguration(schema: schema)
             modelContainer = try ModelContainer(

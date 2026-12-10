@@ -33,12 +33,15 @@ struct HomeScreen: View {
     var onImport: (URL) -> Void = { _ in }
     var onOpen: (SwingRecord) -> Void = { _ in }
     var onDrills: () -> Void = {}
+    var onProgress: () -> Void = {}
+    var onRounds: () -> Void = {}
     var onRetryDraft: (UUID) -> Void = { _ in }
     var onDiscardDraft: (UUID) -> Void = { _ in }
 
     var body: some View {
         ZStack {
             Color.bone.grain().ignoresSafeArea()
+            StatusBarScrim().zIndex(1)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     header
@@ -62,12 +65,22 @@ struct HomeScreen: View {
                         swingList.padding(.top, swings.count >= 2 ? 28 : 16)
                     }
 
-                    drillsRow.padding(.top, 26)
-
+                    // The primary action stays next to the swings; the other places to go
+                    // follow it, so adding one never pushes recording further down.
                     PrimaryButton("Record a swing", action: onRecord)
                         .padding(.top, 26)
 
                     importButton.padding(.top, 12)
+
+                    VStack(spacing: 0) {
+                        if !swings.isEmpty {
+                            navigationRow("Progress", caption: "Trends by club", identifier: "progress", action: onProgress)
+                        }
+                        navigationRow("On the course", caption: "Scorecard · handicap · shot distance",
+                                      identifier: "rounds", action: onRounds)
+                        drillsRow
+                    }
+                    .padding(.top, 28)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 22)
@@ -99,6 +112,20 @@ struct HomeScreen: View {
     @State private var sampleUnavailable = false
     @State private var pendingDeleteID: UUID?
     @State private var showDeleteConfirmation = false
+    /// Gallery filter and sort. Deliberately not persisted: a filter that survived a
+    /// relaunch would make swings look missing.
+    @State private var clubFilter: String?
+    @State private var librarySort: LibrarySort = .newest
+
+    private var libraryItems: [GallerySwing] {
+        swings.map { GallerySwing(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }
+    }
+
+    /// The swings the gallery shows, after SwingLibrary's filter and sort.
+    private var visibleSwings: [SwingRecord] {
+        let byID = Dictionary(swings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return SwingLibrary.visible(libraryItems, club: clubFilter, sort: librarySort).compactMap { byID[$0.id] }
+    }
 
     private static let editableClubs = [
         "Driver", "3 Wood", "5 Wood", "Hybrid", "5 Iron", "6 Iron", "7 Iron",
@@ -210,7 +237,7 @@ struct HomeScreen: View {
                 HStack {
                     MicroLabel("Score trend")
                     Spacer()
-                    MicroLabel("Last \(min(swings.count, 12))", color: .ink25)
+                    MicroLabel("Last \(min(scoredSwings.count, 12))", color: .ink25)
                 }
                 TrendChart(scores: scoredSwings.prefix(12).reversed().map(\.score))
                     .frame(height: 88)
@@ -237,13 +264,49 @@ struct HomeScreen: View {
     }
 
     private var swingList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let items = libraryItems
+        let shown = visibleSwings
+        let activeClub = SwingLibrary.resolvedClub(clubFilter, in: items)
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 MicroLabel("History")
                 Spacer()
+                if SwingLibrary.offersSort(items) {
+                    Button {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) { librarySort = librarySort.next }
+                    } label: {
+                        MicroLabel(librarySort.label, color: .ink70, size: 9)
+                            .padding(.vertical, 6)
+                            .padding(.leading, 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("Sorted by \(librarySort.label.lowercased())")
+                    .accessibilityHint("Changes the order")
+                    .accessibilityIdentifier("librarySort")
+                }
             }
             .padding(.bottom, 6)
-            ForEach(Array(swings.enumerated()), id: \.element.id) { i, s in
+            if SwingLibrary.offersClubFilter(items) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        clubChip("All", count: items.count, isSelected: activeClub == nil) { clubFilter = nil }
+                        ForEach(SwingLibrary.clubs(items)) { option in
+                            clubChip(option.club, count: option.count, isSelected: activeClub == option.club) {
+                                clubFilter = option.club
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+                Text(SwingLibrary.summaryLine(shown.map { GallerySwing(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }))
+                    .font(Type.ui(12))
+                    .foregroundStyle(Color.ink45)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier("librarySummary")
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                 if i > 0 { Hairline() }
                 Button { onOpen(s) } label: { SwingRow(record: s) }
                     .buttonStyle(PressScaleStyle())
@@ -267,16 +330,47 @@ struct HomeScreen: View {
         }
     }
 
+    private func clubChip(_ title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) { action() }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(Type.ui(12, .medium))
+                Text("\(count)")
+                    .font(Type.ui(11))
+                    .opacity(0.6)
+            }
+            .foregroundStyle(isSelected ? Color.bone : Color.ink70)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(isSelected ? Color.ink : Color.sand))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("\(title), \(count) \(count == 1 ? "swing" : "swings")")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("clubFilter")
+    }
+
     private var drillsRow: some View {
-        Button(action: onDrills) {
+        VStack(spacing: 0) {
+            navigationRow("Drill library", caption: "Keyed to your faults", identifier: "drills", action: onDrills)
+            Hairline()
+        }
+    }
+
+    /// A hairline-topped row that pushes another screen.
+    private func navigationRow(_ title: String, caption: String, identifier: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             VStack(spacing: 0) {
                 Hairline()
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Drill library")
+                        Text(title)
                             .font(Type.display(19))
                             .foregroundStyle(Color.ink)
-                        MicroLabel("Keyed to your faults", color: .ink45, size: 9)
+                        MicroLabel(caption, color: .ink45, size: 9)
                     }
                     Spacer()
                     ChevronGlyph()
@@ -284,12 +378,11 @@ struct HomeScreen: View {
                         .frame(width: 6, height: 11)
                 }
                 .padding(.vertical, 16)
-                Hairline()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityIdentifier("drills")
+        .accessibilityIdentifier(identifier)
     }
 
     private var emptyState: some View {
@@ -432,10 +525,12 @@ struct TrendChart: View {
             guard !scores.isEmpty else { return }
             let lo = Double(min(scores.min() ?? 0, 60))
             let hi = Double(max(scores.max() ?? 100, 90))
-            let xStep = scores.count > 1 ? size.width / CGFloat(scores.count - 1) : 0
+            // Inset by the latest dot's halo so the first and last points aren't clipped.
+            let inset: CGFloat = 8
+            let xStep = scores.count > 1 ? (size.width - 2 * inset) / CGFloat(scores.count - 1) : 0
             func pt(_ i: Int) -> CGPoint {
                 let t = (Double(scores[i]) - lo) / max(hi - lo, 1)
-                let x = scores.count > 1 ? CGFloat(i) * xStep : size.width / 2
+                let x = scores.count > 1 ? inset + CGFloat(i) * xStep : size.width / 2
                 return CGPoint(x: x, y: size.height * (1 - 0.15 - 0.7 * t))
             }
 

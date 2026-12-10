@@ -65,6 +65,32 @@ public struct Hairline: View {
     }
 }
 
+/// Covers the status bar with the canvas (colour and grain, so there is no seam when
+/// nothing is scrolled) so scrolled content passes under it instead of colliding with
+/// the clock. Sits in a screen's root ZStack, above the scroll
+/// view: `StatusBarScrim().zIndex(1)`.
+/// Pass `grain: false` over a plain bone canvas (the sheets), where grain would show a seam.
+public struct StatusBarScrim: View {
+    private let grain: Bool
+    public init(grain: Bool = true) { self.grain = grain }
+    public var body: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .background {
+                    if grain {
+                        Color.bone.grain().ignoresSafeArea(edges: .top)
+                    } else {
+                        Color.bone.ignoresSafeArea(edges: .top)
+                    }
+                }
+            Spacer(minLength: 0)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 public extension View {
     /// Warm grain. Apply to opaque, pure-SwiftUI layers only (e.g. the bone canvas
     /// color) — colorEffect silently blanks UIKit-backed content like ScrollView.

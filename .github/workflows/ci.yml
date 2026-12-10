@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [Main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  swingkit:
+    name: SwingKit package (macOS)
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+      - name: swift test
+        working-directory: SwingKit
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$RUNNER_TEMP/swingkit.log"
+      - name: Surface failures
+        if: failure()
+        run: tools/ci_annotate.sh "$RUNNER_TEMP/swingkit.log"
+      # The accuracy fixture runs the real Vision pipeline, whose pose output varies by
+      # host. When the suite fails on a pull request, run that fixture against the base
+      # branch too, so the log says whether the change moved a number or this runner
+      # simply reads the clip differently.
+      - name: Accuracy fixture on the base branch
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth 1 origin "$BASE_REF"
+          git worktree add "$RUNNER_TEMP/base" FETCH_HEAD
+          cd "$RUNNER_TEMP/base/SwingKit"
+          swift test --filter AccuracyRegressionTests 2>&1 | grep -E "error:|Executed|passed|failed|skipped" || true
+
+  app:
+    name: iOS app (Simulator build + tests)
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/build/dd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: xcodebuild -version
+      - name: Fonts and XcodeGen
+        run: |
+          ./tools/bootstrap_xcodegen.sh
+          ./assets/fetch_fonts.sh
+          tools/bin/xcodegen/bin/xcodegen generate
+      - name: Pick a simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 tools/ci_pick_simulator.py)
+          echo "Using simulator $id"
+          echo "DESTINATION=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project SwingThrough.xcodeproj -scheme SwingThrough \
+            -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA" \
+            build-for-testing 2>&1 | tee "$RUNNER_TEMP/build.log" | tools/ci_filter.sh
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild -project SwingThrough.xcodeproj -scheme SwingThrough \
+            -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:SwingThroughTests -resultBundlePath build/Unit.xcresult \
+            test-without-building 2>&1 | tee "$RUNNER_TEMP/unit.log" | tools/ci_filter.sh
+      - name: UI tests
+        run: |
+          set -o pipefail
+          xcodebuild -project SwingThrough.xcodeproj -scheme SwingThrough \
+            -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:SwingThroughUITests -resultBundlePath build/UI.xcresult \
+            test-without-building 2>&1 | tee "$RUNNER_TEMP/ui.log" | tools/ci_filter.sh
+      - name: Surface failures
+        if: failure()
+        run: tools/ci_annotate.sh "$RUNNER_TEMP"/build.log "$RUNNER_TEMP"/unit.log "$RUNNER_TEMP"/ui.log
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p build/screens
+          for bundle in build/UI.xcresult build/Unit.xcresult; do
+            [ -d "$bundle" ] || continue
+            xcrun xcresulttool export attachments --path "$bundle" \
+              --output-path "build/screens/$(basename "$bundle" .xcresult)" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: build/screens
+          if-no-files-found: ignore
+          retention-days: 14

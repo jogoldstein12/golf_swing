@@ -152,6 +152,10 @@ struct MeterRow: View {
     /// withheld metric — the caller resolves it through SwingComparison, which refuses
     /// to difference un-measured values.
     var delta: SwingComparison.MetricDelta? = nil
+    /// The pro reference zone for this metric, when a reference set is loaded.
+    var reference: ReferenceLookup? = nil
+    /// Shows a quiet chevron when the row opens the metric's detail sheet.
+    var showsDisclosure = false
 
     /// A withheld metric renders as "Not measured" with its reason — never a number.
     private var isWithheld: Bool { m.quality?.provenance == .unavailable }
@@ -167,9 +171,22 @@ struct MeterRow: View {
                         .font(Type.ui(13, .medium))
                         .foregroundStyle(Color.ink45)
                 } else {
-                    (Text(trimmed(m.value)).foregroundStyle(Color.ink)
+                    (Text(signedValue).foregroundStyle(Color.ink)
                         + Text(m.unit).font(Type.display(15)).foregroundStyle(Color.ink45))
                         .font(Type.display(26))
+                    if let plusMinus = MetricPresentation.plusMinus(m) {
+                        Text(plusMinus)
+                            .font(Type.ui(11))
+                            .foregroundStyle(Color.ink45)
+                            .accessibilityLabel("plus or minus \(plusMinus.dropFirst())")
+                    }
+                }
+                if showsDisclosure {
+                    ChevronGlyph()
+                        .stroke(Color.ink25, style: .init(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                        .frame(width: 5, height: 9)
+                        .padding(.leading, 2)
+                        .accessibilityHidden(true)
                 }
             }
             if isWithheld {
@@ -180,21 +197,19 @@ struct MeterRow: View {
                         .foregroundStyle(Color.ink45)
                 }
             } else {
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.ink08).frame(height: 3)
-                        Capsule().fill(Color.fairway.opacity(0.45))
-                            .frame(width: max(0, (m.bandFill.upperBound - m.bandFill.lowerBound)) * w, height: 3)
-                            .offset(x: m.bandFill.lowerBound * w)
-                        Circle()
-                            .fill(m.inBand ? Color.fairwayDeep : Color.ink)
-                            .stroke(Color.bone, lineWidth: 1.5)
-                            .frame(width: 10, height: 10)
-                            .offset(x: m.fill * w - 5)
-                    }
+                MeterBar(m: m, reference: reference)
+                if let reference {
+                    Text(MetricPresentation.referenceCaption(reference, unit: m.unit))
+                        .font(Type.ui(11))
+                        .foregroundStyle(Color.pine)
+                        .padding(.top, -6)
                 }
-                .frame(height: 10)
+                if let caption = MetricPresentation.verdictCaption(m) {
+                    Text(caption)
+                        .font(Type.ui(12))
+                        .lineSpacing(2)
+                        .foregroundStyle(Color.ink45)
+                }
                 if let delta {
                     DeltaBadge(delta: delta, caption: "vs last")
                 }
@@ -218,6 +233,11 @@ struct MeterRow: View {
     private func trimmed(_ v: Double) -> String {
         v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
     }
+
+    /// Signed when the ideal band straddles zero (plane, spine change) so direction reads.
+    private var signedValue: String {
+        (m.idealLow < 0 && m.idealHigh > 0 && m.value > 0 ? "+" : "") + trimmed(m.value)
+    }
 }
 
 // MARK: - Metrics section (progressive disclosure)
@@ -228,7 +248,16 @@ struct MeterRow: View {
 struct MetricsSection: View {
     let report: SwingReport
     var priorReport: SwingReport? = nil
+    /// Recent same-club, same-view swings (oldest first, this swing last) — the trend in
+    /// a metric's detail sheet.
+    var history: [SwingReport] = []
+    var referenceSet: ProReferenceSet? = ProReferenceStore.bundled
     @State private var expanded = false
+    @State private var selection: MetricSelection?
+
+    private struct MetricSelection: Identifiable {
+        let id: String
+    }
 
     /// Keep the first three metrics up front (falls back to however many exist).
     private var headlineCount: Int { min(3, report.metrics.count) }
@@ -236,10 +265,21 @@ struct MetricsSection: View {
     private var rest: [MetricValue] { Array(report.metrics.dropFirst(headlineCount)) }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                MicroLabel("Measurements")
+                Text(ChecksPresentation.tallyLine(SwingFindings.evaluate(report)))
+                    .font(Type.ui(12))
+                    .foregroundStyle(Color.ink45)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("checksLine")
+            }
+            .padding(.top, 20)
+            .padding(.bottom, 4)
+
             ForEach(Array(headline.enumerated()), id: \.element.label) { i, m in
                 if i > 0 { Hairline() }
-                MeterRow(m: m, delta: delta(for: m))
+                row(m, delta: delta(for: m))
             }
             if !rest.isEmpty {
                 Hairline()
@@ -247,7 +287,7 @@ struct MetricsSection: View {
                     VStack(spacing: 0) {
                         ForEach(Array(rest.enumerated()), id: \.element.label) { _, m in
                             Hairline()
-                            MeterRow(m: m)
+                            row(m, delta: nil)
                         }
                     }
                 } label: {
@@ -259,11 +299,77 @@ struct MetricsSection: View {
                 .accessibilityIdentifier("seeAllMeasurements")
             }
         }
+        .sheet(item: $selection) { selected in
+            if let m = report.metrics.first(where: { $0.label == selected.id }) {
+                MetricDetailSheet(
+                    content: MetricDetailContent.make(metric: m, report: report, history: history,
+                                                      referenceSet: referenceSet),
+                    metric: m,
+                    reference: reference(for: m))
+            }
+        }
+    }
+
+    /// A meter row that opens the metric's detail sheet.
+    private func row(_ m: MetricValue, delta: SwingComparison.MetricDelta?) -> some View {
+        Button {
+            selection = MetricSelection(id: m.label)
+        } label: {
+            MeterRow(m: m, delta: delta, reference: reference(for: m), showsDisclosure: true)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("metricRow")
+        .accessibilityHint("Shows what this measurement means")
+    }
+
+    private func reference(for m: MetricValue) -> ReferenceLookup? {
+        MetricPresentation.reference(for: m, in: report, set: referenceSet)
     }
 
     private func delta(for m: MetricValue) -> SwingComparison.MetricDelta? {
         guard let priorReport else { return nil }
         return SwingComparison.delta(for: m.label, current: report, previous: priorReport)
+    }
+}
+
+// MARK: - Meter bar
+
+/// The meter itself: the display range as a hairline track, the ideal band in fairway,
+/// the tour-typical zone (when a reference set is loaded) as a pine capsule beneath, and
+/// the reading as a dot.
+struct MeterBar: View {
+    let m: MetricValue
+    var reference: ReferenceLookup? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.ink08).frame(height: 3)
+                    Capsule().fill(Color.fairway.opacity(0.45))
+                        .frame(width: max(0, (m.bandFill.upperBound - m.bandFill.lowerBound)) * w, height: 3)
+                        .offset(x: m.bandFill.lowerBound * w)
+                    Circle()
+                        .fill(m.inBand ? Color.fairwayDeep : Color.ink)
+                        .stroke(Color.bone, lineWidth: 1.5)
+                        .frame(width: 10, height: 10)
+                        .offset(x: m.fill * w - 5)
+                }
+            }
+            .frame(height: 10)
+            if let reference {
+                let zone = MetricPresentation.fill(reference.range.typicalZone, on: m)
+                GeometryReader { geo in
+                    Capsule().fill(Color.pine.opacity(0.55))
+                        .frame(width: max(2, (zone.upperBound - zone.lowerBound) * geo.size.width), height: 3)
+                        .offset(x: zone.lowerBound * geo.size.width)
+                }
+                .frame(height: 3)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -306,6 +412,46 @@ struct ScoreBlock: View {
                     .frame(maxWidth: 170, alignment: .trailing)
                     .padding(.top, 6)
             }
+        }
+    }
+}
+
+// MARK: - What cost points
+
+/// The Swing Score's components ranked by points lost, each naming the measured metrics
+/// behind it. Draws nothing when the score is withheld or no component cost ≥ 0.5 points.
+struct PointsLostCard: View {
+    let report: SwingReport
+
+    var body: some View {
+        let items = MetricPresentation.pointsLostRows(report)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                MicroLabel("What cost points")
+                    .padding(.bottom, 6)
+                ForEach(Array(items.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Hairline() }
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(row.label)
+                                .font(Type.ui(14, .medium))
+                                .foregroundStyle(Color.ink)
+                            if let detail = row.detail {
+                                Text(detail)
+                                    .font(Type.ui(12))
+                                    .foregroundStyle(Color.ink45)
+                            }
+                        }
+                        Spacer(minLength: 12)
+                        Text(row.points)
+                            .font(Type.display(22))
+                            .foregroundStyle(Color.brickText)
+                    }
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .accessibilityIdentifier("pointsLostCard")
         }
     }
 }

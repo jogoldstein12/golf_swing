@@ -1,7 +1,8 @@
 // App root: Home (gallery) → Analysis, with capture as a full-screen cover and the
 // analyzing run bridging the two. Dev routing via env vars lets any surface be
-// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing,
-// ST_POS=p1..p10, ST_SCROLL=metrics|bottom.
+// screenshot directly: ST_SCREEN=avatar|capture|analysis|settings|analyzing|progress|rounds|scorecard|game|shot|library|compare,
+// ST_POS=p1..p10, ST_SCROLL=metrics|bottom. `library` is the real home screen over a
+// seeded in-memory gallery (the app swaps the container; see DemoLibrary).
 import SwiftData
 import SwiftUI
 import SwingKit
@@ -10,7 +11,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \SwingRecord.date, order: .reverse) private var swings: [SwingRecord]
 
-    enum Route: Hashable { case drills }
+    enum Route: Hashable { case drills, progress, rounds }
 
     /// A goal handed off to the drill-detail (practice loop) page, carrying the swing's
     /// club + view so the pinned focus is scoped correctly. CoachGoal isn't Hashable, so
@@ -56,8 +57,17 @@ struct RootView: View {
         return AnalysisModel(report: report, videoURL: demo.videoURL, videoSize: demo.videoSize)
     }()
 
+    /// The golfer's rounds. Under the on-course dev screens it is an in-memory sample log,
+    /// so screenshots and UI tests never read or write real rounds.
+    @State private var roundStore: RoundStore
+
     init(startupWarning: String? = nil) {
         self.startupWarning = startupWarning
+        let screen = ProcessInfo.processInfo.environment["ST_SCREEN"]
+        let isRoundsPreview = screen == "rounds" || screen == "scorecard"
+        _roundStore = State(initialValue: isRoundsPreview
+            ? RoundStore(preview: DemoRounds.sample())
+            : RoundStore(url: RoundStore.defaultURL))
     }
 
     var body: some View {
@@ -68,8 +78,17 @@ struct RootView: View {
         case "analysis": demoAnalysisView
         case "settings": SettingsSheet()
         case "drills": DrillsScreen()
+        case "progress": ProgressScreen(previewReports: DemoData.progressHistory())
+        case "rounds": RoundsScreen(store: roundStore)
+        case "scorecard": ScorecardScreen(store: roundStore, roundID: DemoRounds.inProgressID)
+        case "game": GameStatsScreen(rounds: DemoRounds.season())
+        case "shot": ShotMeasureSheet(preview: (
+            start: LocationFix(point: GeoPoint(latitude: 40.0, longitude: -75.0), accuracyMeters: 3),
+            current: LocationFix(point: GeoPoint(latitude: 40.0013, longitude: -75.0), accuracyMeters: 4)))
         case "analyzing": AnalyzingScreen(progress: 0.55, phase: "Measuring plane and sequence")
         case "analysisLowConf": lowConfidenceAnalysisView
+        case "library": main
+        case "compare": comparePreview
         default:
             if env["ST_POS"] != nil || env["ST_SCROLL"] != nil {
                 demoAnalysisView
@@ -86,6 +105,8 @@ struct RootView: View {
                 onImport: { presentSetup(for: $0, suggestedView: .downTheLine) },
                 onOpen: { path.append($0) },
                 onDrills: { path.append(Route.drills) },
+                onProgress: { path.append(Route.progress) },
+                onRounds: { path.append(Route.rounds) },
                 onRetryDraft: retry,
                 onDiscardDraft: confirmDiscard
             )
@@ -103,7 +124,8 @@ struct RootView: View {
                             )
                         },
                         priorReport: priorReport(for: record),
-                        clubHistory: clubHistory(for: record)
+                        clubHistory: clubHistory(for: record),
+                        earlierSwing: earlierSwing(for: record)
                     )
                         .navigationBarBackButtonHidden(true)
                         .toolbar(.hidden, for: .navigationBar)
@@ -115,6 +137,14 @@ struct RootView: View {
                 switch route {
                 case .drills:
                     DrillsScreen(onBack: { path.removeLast() })
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar(.hidden, for: .navigationBar)
+                case .progress:
+                    ProgressScreen(onBack: { path.removeLast() })
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar(.hidden, for: .navigationBar)
+                case .rounds:
+                    RoundsScreen(store: roundStore, onBack: { path.removeLast() })
                         .navigationBarBackButtonHidden(true)
                         .toolbar(.hidden, for: .navigationBar)
                 }
@@ -251,6 +281,21 @@ struct RootView: View {
         }
     }
 
+    /// Dev-only: Then and now over the bundled swing and an earlier variant of it from
+    /// the progress sample. Both sides use the one bundled clip, so the stills match;
+    /// the measurements differ.
+    @ViewBuilder
+    private var comparePreview: some View {
+        let history = DemoData.progressHistory()
+        if let demo = DemoData.load(), let earliest = history.first {
+            ThenAndNowSheet(now: demo.report, nowVideoURL: demo.videoURL,
+                            then: EarlierSwing(report: earliest, videoURL: demo.videoURL),
+                            videoSize: demo.videoSize)
+        } else {
+            unavailableAnalysis(onBack: nil)
+        }
+    }
+
     @ViewBuilder
     private var lowConfidenceAnalysisView: some View {
         if let lowConfidenceDemo {
@@ -272,13 +317,24 @@ struct RootView: View {
     /// only fair comparison for signed deltas. `swings` is date-descending, so the first
     /// match is the nearest prior swing. nil when there is no comparable history.
     private func priorReport(for record: SwingRecord) -> SwingReport? {
-        let prior = swings.first { other in
+        priorRecord(for: record).flatMap(report(for:))
+    }
+
+    private func priorRecord(for record: SwingRecord) -> SwingRecord? {
+        swings.first { other in
             other.id != record.id
                 && other.date < record.date
                 && other.club == record.club
                 && other.viewRaw == record.viewRaw
         }
-        return prior.flatMap(report(for:))
+    }
+
+    /// That same prior swing with its video, for the side-by-side comparison. nil when
+    /// the video is no longer on the phone: there would be nothing to set beside this one.
+    private func earlierSwing(for record: SwingRecord) -> EarlierSwing? {
+        guard let prior = priorRecord(for: record), let report = report(for: prior),
+              let videoURL = SwingStore.videoURL(for: prior) else { return nil }
+        return EarlierSwing(report: report, videoURL: videoURL)
     }
 
     /// The last N same-club/same-view swings up to and including `record`, in

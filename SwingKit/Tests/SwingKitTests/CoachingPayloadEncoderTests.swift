@@ -88,8 +88,10 @@ final class CoachingPayloadEncoderTests: XCTestCase {
                 .init(position: "P4", dof: .init(SixDOF(turn: 92, bend: 34, sideBend: 5, sway: 0.3, lift: 0.1, thrust: 0.2))),
             ],
             metrics: [
-                .init(label: "Tempo", value: 3.1, unit: ":1", idealLow: 2.7, idealHigh: 3.3, inBand: true, provenance: "measured"),
-                .init(label: "Shoulder Turn", value: 92, unit: "°", idealLow: 85, idealHigh: 100, inBand: true, provenance: "measured"),
+                .init(label: "Tempo", value: 3.1, unit: ":1", idealLow: 2.7, idealHigh: 3.3, inBand: true, provenance: "measured",
+                      id: "tempo_ratio", plusMinus: nil, verdict: "within"),
+                .init(label: "Shoulder Turn", value: 92, unit: "°", idealLow: 85, idealHigh: 100, inBand: true, provenance: "measured",
+                      id: "shoulder_turn_p4", plusMinus: nil, verdict: "within"),
             ],
             score: .init(total: 78, availability: "available", components: [
                 .init(label: "Sequence", score: 0.95, weight: 0.3),

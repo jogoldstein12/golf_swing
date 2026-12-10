@@ -63,7 +63,7 @@ public struct RuleBasedCoach: CoachingEngine {
             : v.detail
         return CoachGoal(priority: priority, title: v.title, detail: detail, metricLabel: v.metricLabel,
                          current: v.current, target: v.target, drill: v.drill.name, drillDetail: v.drill.detail,
-                         cue: cue(for: v))
+                         cue: cue(for: v), metricID: v.metricID)
     }
 
     /// The honest lead when the score is insufficient: how to get a cleaner read, never a
@@ -111,6 +111,8 @@ public struct RuleBasedCoach: CoachingEngine {
         let target: String
         let drill: Drill
         let severity: Double
+        /// The single catalog metric this fault is read from, when there is one.
+        var metricID: MetricID? = nil
     }
 
     // MARK: - Tier 1: kinematic sequence
@@ -163,19 +165,21 @@ public struct RuleBasedCoach: CoachingEngine {
         let state = plane.stateByPosition[worst.0] ?? (worst.1 > 0 ? .over : .under)
         let severity = abs(worst.1) / idealBand
         let label = "Swing plane at \(worst.0.shortName)"
+        // Only P5 is a catalog metric (Swing Plane); a P6 read has no metric of its own.
+        let planeMetricID: MetricID? = worst.0 == .p5 ? .swingPlaneP5 : nil
 
         if state == .under {
             return Violation(
                 tier: 2, title: "Get the club back in front of you",
                 detail: "At \(worst.0.shortName) the club drops \(fmtDeg(abs(worst.1))) under your base plane and gets trapped behind the body. From here it swings in-to-out through impact, the classic cause of blocks and hooks.",
                 metricLabel: label, current: "\(fmtDeg(worst.1)) shallow", target: "±1.5°",
-                drill: Drills.headcoverOutsideBall, severity: severity)
+                drill: Drills.headcoverOutsideBall, severity: severity, metricID: planeMetricID)
         }
         return Violation(
             tier: 2, title: "Shallow the shaft in transition",
             detail: "At \(worst.0.shortName) the club works above your base plane — shaft \(fmtDeg(worst.1)) steep. From here it swings out-to-in through impact, the classic cause of pulls and slices.",
             metricLabel: label, current: "\(fmtDeg(worst.1)) steep", target: "±1.5°",
-            drill: Drills.pump, severity: severity)
+            drill: Drills.pump, severity: severity, metricID: planeMetricID)
     }
 
     // MARK: - Tier 3: posture — spine angle, early extension (pelvis thrust), sway, in that order
@@ -188,7 +192,7 @@ public struct RuleBasedCoach: CoachingEngine {
                 tier: 3, title: "Hold your spine angle to impact",
                 detail: "Your chest bend shifts \(fmtDeg(bend)) from address to impact instead of holding — that early rise moves the low point of the swing and forces compensations just to find the ball.",
                 metricLabel: "Spine angle change at P7", current: fmtDeg(bend), target: "±5°",
-                drill: Drills.chair, severity: severity)
+                drill: Drills.chair, severity: severity, metricID: .spineAngleChangeP7)
         }
 
         let thrustBand = 0.5
@@ -198,7 +202,7 @@ public struct RuleBasedCoach: CoachingEngine {
                 tier: 3, title: "Hold your pelvis back through impact",
                 detail: "The pelvis has thrust \(fmtIn(thrust)) toward the ball, standing you up through impact — classic early extension. Keeping the pelvis back keeps the low point consistent and takes the steepness out of the strike.",
                 metricLabel: "Pelvis thrust at P7", current: fmtIn(thrust), target: "±0.5 in",
-                drill: Drills.chair, severity: severity)
+                drill: Drills.chair, severity: severity, metricID: .pelvisThrustP7)
         }
 
         let swayBand = 2.0
@@ -209,7 +213,7 @@ public struct RuleBasedCoach: CoachingEngine {
                 tier: 3, title: "Keep the pivot centered",
                 detail: "At \(worstSway.0.shortName) the pelvis has moved \(fmtIn(worstSway.1)) off the ball instead of pivoting in place — that lateral drift costs contact consistency and forces a manual recovery move back to the ball.",
                 metricLabel: "Pelvis sway at \(worstSway.0.shortName)", current: fmtIn(worstSway.1), target: "±2.0 in",
-                drill: Drills.towelUnderArm, severity: severity)
+                drill: Drills.towelUnderArm, severity: severity, metricID: .pelvisSwayMax)
         }
         return nil
     }
@@ -225,13 +229,13 @@ public struct RuleBasedCoach: CoachingEngine {
                 tier: 4, title: "Sharpen the transition",
                 detail: "Your backswing-to-downswing ratio is \(fmtRatio(m.value)), slower than the \(fmtRatio(mid)) tour benchmark — there's speed being left on the table in transition.",
                 metricLabel: m.label, current: fmtRatio(m.value), target: "\(fmtRatio(m.idealLow))–\(fmtRatio(m.idealHigh))",
-                drill: Drills.pauseAtTop, severity: sev)
+                drill: Drills.pauseAtTop, severity: sev, metricID: m.metricID)
         }
         return Violation(
             tier: 4, title: "Slow the transition down",
             detail: "Your backswing-to-downswing ratio is \(fmtRatio(m.value)) against a \(fmtRatio(mid)) benchmark — the downswing is rushing the transition, a top cause of sequence breakdown.",
             metricLabel: m.label, current: fmtRatio(m.value), target: "\(fmtRatio(m.idealLow))–\(fmtRatio(m.idealHigh))",
-            drill: Drills.pauseAtTop, severity: sev)
+            drill: Drills.pauseAtTop, severity: sev, metricID: m.metricID)
     }
 
     // MARK: - Tier 5: turn magnitude
@@ -249,7 +253,7 @@ public struct RuleBasedCoach: CoachingEngine {
             detail: "\(worst.label) measures \(fmtDeg(worst.value)) against an ideal \(fmtDeg(worst.idealLow))–\(fmtDeg(worst.idealHigh)) — the extra coil that's missing is power the downswing has to manufacture with the arms instead of releasing from the turn.",
             metricLabel: worst.label, current: fmtDeg(worst.value),
             target: "\(fmtDeg(worst.idealLow))–\(fmtDeg(worst.idealHigh))",
-            drill: Drills.feetTogether, severity: sev)
+            drill: Drills.feetTogether, severity: sev, metricID: worst.metricID)
     }
 
     // MARK: - Refinement mode (all-in-band, or too few violations)
@@ -269,7 +273,7 @@ public struct RuleBasedCoach: CoachingEngine {
                 tier: 6, title: "Tighten \(m.label.lowercased())",
                 detail: "\(m.label) sits at \(fmtGeneric(m)) — inside the ideal \(fmtBand(m)) band, but with the least margin of any metric in this swing. Keep sharpening it and it becomes a strength instead of a watch item.",
                 metricLabel: m.label, current: fmtGeneric(m), target: fmtBand(m),
-                drill: Drills.forLabel(m.label), severity: 0)
+                drill: Drills.forLabel(m.label), severity: 0, metricID: m.metricID)
         }
     }
 

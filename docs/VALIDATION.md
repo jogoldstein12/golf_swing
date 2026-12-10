@@ -99,7 +99,7 @@ them fully.
 
 | Fixture ID | Provenance | View | Club | FPS | Expected checkpoints | Metric tolerances | Known limitations |
 |---|---|---|---|---:|---|---|---|
-| bundled-sample | Illustrative fixture; production-report provenance pending | DTL | 7 Iron | 25 | P1 1.0–2.0s · P4 2.5–3.4s · P7 3.2–4.0s · P10 4.5–5.8s | Tempo 1.7–3.0 · Spine Angle 33–48° · Spine Angle Change 18–34° · Pelvis Thrust 0.8–2.8in | Degenerate 3D yaw; turn family withheld and score `insufficientData` (A0 gate). Only orientation-INDEPENDENT metrics are pinned — the withheld turn family is not. |
+| bundled-sample | Illustrative fixture; production-report provenance pending | DTL | 7 Iron | 25 | P1 1.0–2.0s · P4 2.5–3.4s · P7 3.2–4.0s · P10 4.5–5.8s | Tempo 1.7–3.0 · Spine Angle 28–48° · Spine Angle Change 18–34° · Pelvis Thrust 0.8–2.8in | Degenerate 3D yaw; turn family withheld and score `insufficientData` (A0 gate). Only orientation-INDEPENDENT metrics are pinned — the withheld turn family is not. |
 
 **WS-D annotation note (2026-07-05):** this fixture was annotated by running the current
 pipeline (`swingctl analyze`) on the committed clip and hand-setting windows around the
@@ -108,6 +108,16 @@ positive validation of the trustworthy (tempo/posture) metrics *and* confirms th
 withholding of the untrustworthy turn family in a single fixture. A clean swing that
 scores `.available` end-to-end remains desirable future footage (private/consented), but
 is intentionally not committed here (16 MB, externally sourced).
+
+**CI host reading (2026-12-10):** the GitHub `macos-26` runner (virtualized, `swift test`)
+decodes this clip and reads spine angle at address as **30.52°**, below the original
+33° floor. The base branch reads the identical value on that runner, so it is the host's
+Vision build and not a pipeline change; the window's floor moved to 28° to carry the same
+margin below the lowest observed reading. Two things follow. The stated ±3° for spine
+angle describes repeatability on one device, not agreement between Vision builds, which
+this reading shows can differ by more than that. And when the package job fails on a
+pull request, CI now reruns this fixture on the base branch, so a host shift can be told
+apart from a regression in one look at the log.
 
 ### A0 gate (bundled-sample)
 
@@ -136,6 +146,40 @@ stable, not that the swing is good):
   gate-withheld value is allowed to drift).
 - **Swing plane deviation** — ±2.5°; image-space grip-path geometry, the most trusted 3D
   number.
+
+### Where a metric's ± comes from
+
+`MetricCatalog` (SwingKit) is the single source of truth for each metric's id, ideal band,
+plausibility envelope, and tolerance. A metric carries a `MeasurementError` only when it is
+`.measured`:
+
+- **Tempo** — propagated from checkpoint timing resolved to ±1 sampled frame:
+  ratio·√((Δt/back)² + (Δt/down)²). At 30 fps a 0.75 s / 0.25 s swing gives 3:1 ± 0.42.
+  Falls back to the ±0.3 tolerance above when the frame interval is unknown.
+- **Spine angle, swing plane, shoulder/hip turn, X-factor** — the tolerances above.
+- **Spine-angle change, pelvis sway, pelvis thrust** — not yet characterised: no ± is
+  shown, and the verdict treats the value as exact.
+- `.inferred`/`.interpolated` estimates and withheld values carry no ± — these tolerances
+  describe a clean measurement and would understate an estimate's error.
+
+A value outside a range by no more than its ± gets a `borderline_low`/`borderline_high`
+verdict (shown in the app and sent to the coach as "not a confirmed fault"). Coaching
+thresholds themselves are unchanged.
+
+### Pro reference ranges
+
+Tour ranges are only comparable to our numbers if our pipeline measured them, so they are
+built from our own `swingctl analyze --json` reports of pro swings, never copied from
+another system:
+
+    swingctl reference manifest.txt --source "<footage + usage rights>" --out pro_reference.json
+
+The manifest lists `<men|women|all> <report.json>` per line. Only reports whose score is
+available, and only `.measured` metrics, count. Each (metric, view, cohort) needs at least
+`--min-swings` (default 10) clean swings; a cohort below that falls back to the pooled `all`
+range and says so. Fused reports contribute sway under face-on and everything else under
+down-the-line. Record the footage's provenance and usage rights in `--source`; it is
+written into the file. Commit the JSON as `SwingThrough/pro_reference.json` to ship it.
 
 ### Plausibility envelopes (A1)
 
@@ -170,3 +214,30 @@ against footage, compare against a full-FPS run for the same clip: run `swingctl
 on the fixture and diff the report against a full-rate pass. Keep the bounded rates only
 where the A/B metric deltas stay inside the tolerance windows above. Record the A/B deltas
 in a device-run row when footage is available.
+
+### Round arithmetic and shot distance
+
+The on-course numbers are arithmetic on what the golfer types, so they are validated by
+worked examples rather than footage (`HandicapTests`, `RoundLogTests`):
+
+- **Course and playing handicap** — index × slope / 113 + (course rating − par), rounded
+  half up; a 9-hole card takes half the index against the 9-hole rating. With no rating
+  entered the course is treated as neutral and the scorecard says so.
+- **Stroke allocation** — by stroke index, wrapping past 18 for handicaps above 18 and
+  giving strokes back from the easiest hole for a plus handicap.
+- **Hole maximum** — net double bogey with a handicap, par + 5 without one (Rule 3.1).
+- **Score differential** — (113 / slope) × (adjusted gross − course rating − PCC), to one
+  decimal; only for a complete 18 holes on a rated tee.
+- **Index estimate** — the lowest-N-of-the-latest-20 table with its small-sample
+  adjustments (Rule 5.2a), capped at 54.0.
+
+Not reproduced, and said so wherever the figure is shown: the daily playing-conditions
+calculation (accepted as an input, default 0), the soft and hard caps, exceptional-score
+reductions, and expected-score treatment of 9-hole rounds. The figure is an estimate for
+the golfer's own tracking, not an official Handicap Index.
+
+**Shot distance** is the great-circle distance between two phone GPS fixes. Each fix
+carries the horizontal accuracy radius the phone reports; the reading's ± is the root sum
+of the two. A fix looser than 12 m is not measured from: the screen says how loose it is
+and shows no number. This has not been checked against a laser or a surveyed distance on
+a course — the geometry is unit-tested, the error model is the phone's own.

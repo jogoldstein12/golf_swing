@@ -11,6 +11,9 @@ struct AnalysisScreen: View {
     /// PlaneOverlay (drawn in the hero card) and CoachingCanvas's toggle button below it,
     /// so the two views can never disagree about what's drawn.
     @State private var showAdvancedOverlay = false
+    @State private var showShare = false
+    @State private var showKeyFrames = false
+    @State private var showThenAndNow = false
     var onBack: (() -> Void)? = nil
     var onRecord: () -> Void = {}
     /// Open the drill-detail (practice loop) page for a goal. Wired by RootView.
@@ -21,10 +24,14 @@ struct AnalysisScreen: View {
     /// Recent same-club swings in chronological order (oldest first, current last), for
     /// measured fault-fixed / improving detection on the lead card.
     var clubHistory: [SwingReport] = []
+    /// The prior swing behind `priorReport` with its video, for the side-by-side
+    /// comparison. nil when there is no prior swing or its video is gone.
+    var earlierSwing: EarlierSwing? = nil
 
     var body: some View {
         ZStack {
             Color.bone.grain().ignoresSafeArea()
+            StatusBarScrim().zIndex(1)
             ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -83,6 +90,15 @@ struct AnalysisScreen: View {
                         scoreDeltaBadge(scoreDelta).padding(.top, 10)
                     }
 
+                    if let earlierSwing {
+                        thenAndNowRow(earlierSwing).padding(.top, 18)
+                    }
+
+                    if !model.report.score.pointLosers.isEmpty {
+                        PointsLostCard(report: model.report)
+                            .padding(.top, 22)
+                    }
+
                     if let warnings = model.report.quality?.warnings, !warnings.isEmpty,
                        model.report.score.availability != .insufficientData {
                         // When the score is insufficient the LeadCard already lists these
@@ -103,8 +119,7 @@ struct AnalysisScreen: View {
                     Hairline().padding(.top, 32)
                         .id("metrics")
 
-                    MetricsSection(report: model.report, priorReport: priorReport)
-                        .padding(.top, 8)
+                    MetricsSection(report: model.report, priorReport: priorReport, history: clubHistory)
 
                     PowerSequenceSection(sequence: model.report.sequence)
                         .padding(.top, 8)
@@ -161,7 +176,76 @@ struct AnalysisScreen: View {
             }
             Spacer()
             MicroLabel(model.report.club, color: .ink70)
-            Circle().fill(Color.ink).frame(width: 26, height: 26)
+            Button {
+                showKeyFrames = true
+            } label: {
+                FramesGlyph()
+                    .stroke(Color.ink70, style: .init(lineWidth: 1.3, lineJoin: .round))
+                    .frame(width: 12, height: 12)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Key frames")
+            .accessibilityIdentifier("keyFrames")
+            Button {
+                showShare = true
+            } label: {
+                ShareGlyph()
+                    .stroke(Color.ink70, style: .init(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    .frame(width: 12, height: 13)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Share this swing")
+            .accessibilityIdentifier("shareSwing")
+        }
+        .sheet(isPresented: $showShare) {
+            ShareCardSheet(content: ShareCardContent.make(
+                report: model.report,
+                dateText: model.report.date.formatted(.dateTime.day().month(.wide).year())))
+        }
+        .sheet(isPresented: $showKeyFrames) {
+            KeyFramesSheet(
+                report: model.report, videoURL: model.videoURL, videoSize: model.videoSize,
+                dateText: model.report.date.formatted(.dateTime.day().month(.wide).year()),
+                onSelect: { model.select($0) })
+        }
+    }
+
+    /// Opens the side-by-side comparison with the previous swing of this club and view.
+    private func thenAndNowRow(_ earlier: EarlierSwing) -> some View {
+        Button {
+            showThenAndNow = true
+        } label: {
+            HStack(spacing: 12) {
+                CompareGlyph()
+                    .stroke(Color.ink70, style: .init(lineWidth: 1.3, lineJoin: .round))
+                    .frame(width: 13, height: 13)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().strokeBorder(Color.ink25, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Then and now")
+                        .font(Type.display(19))
+                        .foregroundStyle(Color.ink)
+                    MicroLabel("Side by side with \(earlier.report.date.formatted(.dateTime.day().month(.abbreviated)))",
+                               color: .ink45, size: 9)
+                }
+                Spacer()
+                ChevronGlyph()
+                    .stroke(Color.ink25, style: .init(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                    .frame(width: 6, height: 11)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier("thenAndNow")
+        .sheet(isPresented: $showThenAndNow) {
+            ThenAndNowSheet(now: model.report, nowVideoURL: model.videoURL, then: earlier, videoSize: model.videoSize)
         }
     }
 

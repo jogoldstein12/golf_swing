@@ -79,6 +79,10 @@ public struct ReportQuality: Codable, Sendable, Equatable {
 }
 
 public struct MetricValue: Codable, Sendable {
+    /// Stable identity (see MetricCatalog). Inferred from `label` when not given —
+    /// including when decoding a report written before ids — so a known metric always
+    /// has one. nil only for a label the catalog doesn't define.
+    public var metricID: MetricID?
     public var label: String
     public var value: Double
     public var unit: String              // "°", ":1", "in", "s"
@@ -88,19 +92,72 @@ public struct MetricValue: Codable, Sendable {
     public var displayHigh: Double
     public var higherIsBetter: Bool?     // nil = band-centered
     public var quality: MeasurementQuality?
+    /// ± uncertainty of this value. nil = not characterised (no ± is claimed).
+    public var error: MeasurementError?
 
-    public init(label: String, value: Double, unit: String,
+    public init(id: MetricID? = nil, label: String, value: Double, unit: String,
                 ideal: ClosedRange<Double>, display: ClosedRange<Double>,
                 higherIsBetter: Bool? = nil,
-                quality: MeasurementQuality? = nil) {
+                quality: MeasurementQuality? = nil,
+                error: MeasurementError? = nil) {
+        self.metricID = id ?? MetricID(label: label)
         self.label = label; self.value = value; self.unit = unit
         self.idealLow = ideal.lowerBound; self.idealHigh = ideal.upperBound
         self.displayLow = display.lowerBound; self.displayHigh = display.upperBound
         self.higherIsBetter = higherIsBetter
         self.quality = quality
+        self.error = error
     }
 
+    /// A metric built from its catalog definition — bands, unit, and label all come
+    /// from the one source of truth.
+    public init(_ definition: MetricDefinition, value: Double,
+                quality: MeasurementQuality? = nil, error: MeasurementError? = nil) {
+        self.init(id: definition.id, label: definition.label, value: value, unit: definition.unit,
+                  ideal: definition.ideal, display: definition.display,
+                  higherIsBetter: definition.higherIsBetter, quality: quality, error: error)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case metricID, label, value, unit, idealLow, idealHigh, displayLow, displayHigh
+        case higherIsBetter, quality, error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = try c.decode(String.self, forKey: .label)
+        value = try c.decode(Double.self, forKey: .value)
+        unit = try c.decode(String.self, forKey: .unit)
+        idealLow = try c.decode(Double.self, forKey: .idealLow)
+        idealHigh = try c.decode(Double.self, forKey: .idealHigh)
+        displayLow = try c.decode(Double.self, forKey: .displayLow)
+        displayHigh = try c.decode(Double.self, forKey: .displayHigh)
+        higherIsBetter = try c.decodeIfPresent(Bool.self, forKey: .higherIsBetter)
+        quality = try c.decodeIfPresent(MeasurementQuality.self, forKey: .quality)
+        error = try c.decodeIfPresent(MeasurementError.self, forKey: .error)
+        metricID = try c.decodeIfPresent(MetricID.self, forKey: .metricID) ?? MetricID(label: label)
+    }
+
+    public var definition: MetricDefinition? { metricID.flatMap(MetricCatalog.definition) }
+
     public var inBand: Bool { value >= idealLow && value <= idealHigh }
+
+    /// The verdict against this metric's own ideal band.
+    public var verdict: MetricVerdict { verdict(against: idealLow...max(idealLow, idealHigh)) }
+
+    /// The verdict against any range (the ideal band, or a pro reference zone). A value
+    /// outside the range by no more than its measurement error is `borderline`, not a
+    /// fault: the measurement can't tell it apart from in-range. A withheld value gets no
+    /// verdict at all.
+    public func verdict(against range: ClosedRange<Double>) -> MetricVerdict {
+        guard quality?.provenance != .unavailable, value.isFinite else { return .notJudged }
+        if range.contains(value) { return .within }
+        let slack = error?.plusMinus ?? 0
+        if value < range.lowerBound {
+            return range.lowerBound - value <= slack ? .borderlineLow : .low
+        }
+        return value - range.upperBound <= slack ? .borderlineHigh : .high
+    }
     public var fill: Double { // 0…1 position on the meter
         guard displayHigh > displayLow else { return 0 }
         return min(1, max(0, (value - displayLow) / (displayHigh - displayLow)))
@@ -245,9 +302,18 @@ public struct SwingScore: Codable, Sendable {
         public var label: String
         public var score: Double     // 0…1
         public var weight: Double
-        public init(label: String, score: Double, weight: Double) {
+        /// The measured metrics this component was scored from (empty for the
+        /// kinematic sequence, which is not a single metric). nil in legacy reports.
+        public var metricIDs: [MetricID]?
+        public init(label: String, score: Double, weight: Double, metricIDs: [MetricID]? = nil) {
             self.label = label; self.score = score; self.weight = weight
+            self.metricIDs = metricIDs
         }
+
+        /// Points of the 100 this component cost: its weight times how far short of a
+        /// perfect component score it fell. Across components these sum to
+        /// 100 − the unrounded total.
+        public var pointsLost: Double { max(0, 1 - score) * weight * 100 }
     }
     public var total: Int            // 0…100
     public var components: [Component]
@@ -260,6 +326,16 @@ public struct SwingScore: Codable, Sendable {
 
     /// nil is a legacy report written before confidence gating and remains visible.
     public var isAvailable: Bool { availability != .insufficientData }
+
+    /// Components that cost at least half a point, biggest loss first — the "what cost
+    /// you points" card. Empty when the score is unavailable: a withheld total has no
+    /// honest breakdown.
+    public var pointLosers: [Component] {
+        guard isAvailable else { return [] }
+        return components
+            .filter { $0.pointsLost >= 0.5 }
+            .sorted { $0.pointsLost > $1.pointsLost }
+    }
 }
 
 // MARK: - Coaching (interpretation layer output)
@@ -278,12 +354,17 @@ public struct CoachGoal: Codable, Identifiable, Sendable {
     /// club/target/effect, never a body part ("Drop the club into the corridor").
     /// Optional for JSON compatibility with older reports (absent = derive from title).
     public var cue: String?
+    /// The measured metric this goal is grounded in, when it is exactly one catalog
+    /// metric. Resolvers prefer it over matching `metricLabel` text. nil for goals not
+    /// tied to one metric (sequence, capture, plane at P6) and for legacy/Claude goals.
+    public var metricID: MetricID?
     public init(priority: Int, title: String, detail: String, metricLabel: String,
                 current: String, target: String, drill: String, drillDetail: String,
-                cue: String? = nil) {
+                cue: String? = nil, metricID: MetricID? = nil) {
         self.priority = priority; self.title = title; self.detail = detail
         self.metricLabel = metricLabel; self.current = current; self.target = target
         self.drill = drill; self.drillDetail = drillDetail; self.cue = cue
+        self.metricID = metricID
     }
 }
 
@@ -362,6 +443,11 @@ public struct SwingReport: Codable, Identifiable, Sendable {
     /// `.interpolated`/`.inferred` are included (usable but flagged so advice can hedge).
     public var coachableMetrics: [MetricValue] {
         metrics.filter { ($0.quality?.provenance ?? .measured) != .unavailable }
+    }
+
+    /// The metric with a stable id, withheld or not.
+    public func metric(_ id: MetricID) -> MetricValue? {
+        metrics.first { $0.metricID == id }
     }
 
     public func mark(_ p: SwingPosition) -> CheckpointMark? {

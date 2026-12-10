@@ -138,8 +138,10 @@ private func printAnalysisSummary(_ report: SwingReport, videoName: String) {
 
     print("\nMETRICS")
     for m in report.metrics {
-        print(String(format: "  %-30@ %8.2f%-3@  ideal[%.1f, %.1f]  %@",
-                     m.label, m.value, m.unit, m.idealLow, m.idealHigh, m.inBand ? "OK" : "--"))
+        let plusMinus = m.error.map { String(format: "±%.1f", $0.plusMinus) } ?? "±?"
+        print(String(format: "  %-24@ %-30@ %8.2f%-3@ %-6@ ideal[%.1f, %.1f]  %@",
+                     m.metricID?.rawValue ?? "-", m.label, m.value, m.unit, plusMinus,
+                     m.idealLow, m.idealHigh, m.verdict.rawValue))
     }
 
     print("\nKINEMATIC SEQUENCE  (ideal order: pelvis -> torso -> leadArm -> club)")
@@ -151,9 +153,10 @@ private func printAnalysisSummary(_ report: SwingReport, videoName: String) {
 
     print("\nSCORE")
     for c in report.score.components {
-        print(String(format: "  %-14@ %4.2f  (weight %.0f%%)", c.label, c.score, c.weight * 100))
+        print(String(format: "  %-14@ %4.2f  (weight %.0f%%)  -%.1f pts", c.label, c.score, c.weight * 100, c.pointsLost))
     }
-    print(String(format: "  TOTAL %d/100", report.score.total))
+    print(String(format: "  TOTAL %d/100%@", report.score.total,
+                 report.score.isAvailable ? "" : "  (not available: insufficient data)"))
 
     print("\nPLANE")
     if let basis = report.plane.basis {

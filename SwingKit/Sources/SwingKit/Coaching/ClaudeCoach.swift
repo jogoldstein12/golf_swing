@@ -219,7 +219,10 @@ public struct ClaudeCoach: CoachingEngine {
     infer a fault from a metric that isn't there. The payload's top-level `reliability` tells you how \
     much to trust the whole read: if it is `low_confidence`, your FIRST goal MUST address capture \
     quality (get the whole swing in frame, steady phone, even light), you may return as few as ONE \
-    additional goal, and any metric goal you add must be framed as tentative.
+    additional goal, and any metric goal you add must be framed as tentative. A metric's `verdict` \
+    already accounts for its ± measurement error (`plusMinus`): `borderline_low`/`borderline_high` \
+    means it sits outside the ideal band by less than the measurement can resolve, so never present a \
+    borderline metric as a confirmed fault.
 
     EXTERNAL FOCUS — every goal also carries a `cue`: a short imperative (≤ ~8 words) about the \
     club/target/ball/effect, NEVER a body part. It captions an on-frame overlay, so it must describe \

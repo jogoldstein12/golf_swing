@@ -18,21 +18,23 @@ public enum PlausibilityGate {
     /// the ideal bands in docs/SWING_MODEL.md. A value outside its envelope is not a bad
     /// swing, it is a broken measurement. Keyed by `MetricValue.label`. Signed metrics
     /// (plane deviation) use a symmetric range, so the check is an implicit |Δ| bound.
-    static let envelopes: [String: ClosedRange<Double>] = [
-        "Shoulder Turn": 20...150,
-        "Hip Turn": 5...90,
-        "X-Factor at Transition": 5...80,
-        "Spine Angle": 15...55,
-        "Swing Plane": -25...25,
-        "Tempo": 1.0...6.0,
-    ]
+    /// Sourced from `MetricCatalog` (each definition's `plausible`).
+    static let envelopes: [String: ClosedRange<Double>] = Dictionary(
+        uniqueKeysWithValues: MetricCatalog.all.compactMap { def in def.plausible.map { (def.label, $0) } })
+
+    /// A metric's envelope: by its stable id, falling back to its label for a metric
+    /// the catalog doesn't know.
+    static func envelope(for metric: MetricValue) -> ClosedRange<Double>? {
+        if let def = metric.definition { return def.plausible }
+        return envelopes[metric.label]
+    }
 
     /// Metrics derived from the 3D body-orientation (yaw) stream. When one of these is
     /// implausible the orientation estimate itself is suspect — not just the one number —
     /// so we lower `orientationConfidence`. That is A1's "missing link": the score gate
     /// keys off orientation confidence, so this is what would have caught A0.
-    static let orientationRotationFamily: Set<String> =
-        ["Shoulder Turn", "Hip Turn", "X-Factor at Transition"]
+    static let orientationRotationFamily: Set<MetricID> =
+        [.shoulderTurnP4, .hipTurnP4, .xFactorP5]
 
     /// Orientation confidence to fall back to when the rotation family is implausible —
     /// low enough that `MetricsBuilder.score`'s orientation gate flips the report to
@@ -57,7 +59,7 @@ public enum PlausibilityGate {
         var rotationImplausible = false
 
         for var metric in metrics {
-            guard let envelope = envelopes[metric.label], !envelope.contains(metric.value) else {
+            guard let envelope = envelope(for: metric), !envelope.contains(metric.value) else {
                 out.append(metric)
                 continue
             }
@@ -69,8 +71,9 @@ public enum PlausibilityGate {
                 provenance: .unavailable,
                 warnings: base.warnings + [warning(for: metric, envelope: envelope)]
             )
+            metric.error = nil   // a withheld value carries no ±
             out.append(metric)
-            if orientationRotationFamily.contains(metric.label) { rotationImplausible = true }
+            if let id = metric.metricID, orientationRotationFamily.contains(id) { rotationImplausible = true }
         }
 
         guard rotationImplausible else { return Result(metrics: out, quality: quality) }

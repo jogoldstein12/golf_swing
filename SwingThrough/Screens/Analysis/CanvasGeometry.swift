@@ -39,6 +39,11 @@ extension SwingReport {
     /// `coachableMetrics` surface so the view layer can read a goal's measurement
     /// quality (for the "Estimated" flag) without reaching into SwingKit internals.
     func coachableMetric(for goal: CoachGoal) -> MetricValue? {
+        // By stable id first — and a withheld metric stays unresolved rather than being
+        // picked up again by label matching.
+        if let id = goal.metricID, metric(id) != nil {
+            return coachableMetrics.first { $0.metricID == id }
+        }
         let target = goal.metricLabel.lowercased()
         if let hit = coachableMetrics.first(where: {
             target.contains($0.label.lowercased()) || $0.label.lowercased().contains(target)

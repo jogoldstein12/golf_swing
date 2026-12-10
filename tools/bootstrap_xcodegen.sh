@@ -21,7 +21,13 @@ curl -fL --retry 3 -o "$archive" \
   "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
 unzip -oq "$archive" -d "$staging"
 rm -rf "$INSTALL_DIR"
-mv "$staging" "$INSTALL_DIR"
+# The release archive wraps everything in a top-level xcodegen/ folder.
+if [[ -d "$staging/xcodegen" ]]; then
+  mv "$staging/xcodegen" "$INSTALL_DIR"
+  rm -rf "$staging"
+else
+  mv "$staging" "$INSTALL_DIR"
+fi
 rm -f "$archive"
 
 [[ -x "$BINARY" ]] || { print -u2 "XcodeGen binary was not installed"; exit 1; }

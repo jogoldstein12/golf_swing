@@ -77,6 +77,8 @@ enum SwingComparison {
     /// ("Swing Plane"). Match on a normalized exact-then-containment basis so a trend
     /// chip only ever appears when there is a real measured metric behind the goal.
     static func metric(for goal: CoachGoal, in report: SwingReport) -> MetricValue? {
+        // A goal that names its metric by stable id resolves exactly.
+        if let id = goal.metricID, let exact = report.metric(id) { return exact }
         let key = normalize(goal.metricLabel)
         guard !key.isEmpty else { return nil }
         if let exact = report.metrics.first(where: { normalize($0.label) == key }) {
