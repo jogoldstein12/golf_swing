@@ -87,9 +87,11 @@ final class RoundsUITests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 20), "a round with holes scored can be shared")
         share.tap()
 
+        // A busy CI simulator has taken 18 seconds to bring this sheet up, so the wait is
+        // generous; on a quiet one it appears within a second or two.
         let card = element("shareCard", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        XCTAssertTrue(element("shareImage", in: app).waitForExistence(timeout: 15),
+        XCTAssertTrue(card.waitForExistence(timeout: 45), "the share sheet opens with its preview")
+        XCTAssertTrue(element("shareImage", in: app).waitForExistence(timeout: 30),
                       "the share button appears once the image has rendered")
         XCTAssertTrue(card.label.hasPrefix("Pine Hollow"), "the preview reads out the round, not the swing")
         keepScreenshot("17-round-card", of: app)
