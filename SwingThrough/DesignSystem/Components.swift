@@ -65,8 +65,9 @@ public struct Hairline: View {
     }
 }
 
-/// Covers the status bar with the canvas colour so scrolled content passes under it
-/// instead of colliding with the clock. Sits in a screen's root ZStack, above the scroll
+/// Covers the status bar with the canvas (colour and grain, so there is no seam when
+/// nothing is scrolled) so scrolled content passes under it instead of colliding with
+/// the clock. Sits in a screen's root ZStack, above the scroll
 /// view: `StatusBarScrim().zIndex(1)`.
 public struct StatusBarScrim: View {
     public init() {}
@@ -74,7 +75,7 @@ public struct StatusBarScrim: View {
         VStack(spacing: 0) {
             Color.clear
                 .frame(height: 0)
-                .background(Color.bone, ignoresSafeAreaEdges: .top)
+                .background { Color.bone.grain().ignoresSafeArea(edges: .top) }
             Spacer(minLength: 0)
         }
         .allowsHitTesting(false)

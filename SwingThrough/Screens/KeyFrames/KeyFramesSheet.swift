@@ -45,11 +45,13 @@ struct KeyFrameCaption: View {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Circle().fill(reading.tone.dotColor).frame(width: 5, height: 5)
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
+                    // A long name wraps rather than shrink or truncate.
                     Text(reading.label)
                         .font(Type.ui(10.5))
                         .foregroundStyle(Color.ink70)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     Text(reading.value)
                         .font(Type.display(15))

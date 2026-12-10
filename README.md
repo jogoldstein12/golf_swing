@@ -238,8 +238,10 @@ verified frame-by-frame from screen recordings (see `SwingThroughUITests/DriveTe
 - **Shot distance is phone GPS**: a straight line between two fixes, typically good to a
   few yards in the open and worse under trees. It needs a device; the Simulator shows a
   canned reading only under `ST_SCREEN=shot`.
-- **The new screens are verified by build and UI tests in CI, not yet by eye on a device.**
-  Layout, spacing and motion on real hardware still need a pass.
+- **The new screens have been reviewed from Simulator screenshots, not on a device.** CI
+  keeps a screenshot of each and renders the two shareable images; those were looked
+  through and the problems found were fixed. Motion and feel on real hardware still need
+  a pass.
 - Real-device testing (camera formats, thresholds against live golfers, thermal/perf)
   hasn't happened yet — everything device-side is structured but sim/CLI-verified only.
 

@@ -105,8 +105,9 @@ enum ContactSheetLayout {
     static let columns = 2
     static let headerHeight: Double = 74
     static let footerHeight: Double = 40
-    /// Caption block under each still: name line plus up to two reading lines.
-    static let captionHeight: Double = 62
+    /// Caption block under each still: name line plus up to two readings, each of which
+    /// may wrap to a second line.
+    static let captionHeight: Double = 80
     /// Space between a still and its caption.
     static let captionGap: Double = 8
 
