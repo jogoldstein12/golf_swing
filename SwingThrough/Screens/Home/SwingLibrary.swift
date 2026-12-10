@@ -1,9 +1,9 @@
 // The gallery's filter and sort, as pure functions over what a row shows. The home
-// screen maps its records to LibraryItems, asks here which to show and in what order,
+// screen maps its records to GallerySwings, asks here which to show and in what order,
 // and what to say about them.
 import Foundation
 
-struct LibraryItem: Equatable, Identifiable {
+struct GallerySwing: Equatable, Identifiable {
     var id: UUID
     var date: Date
     var club: String
@@ -34,7 +34,7 @@ enum SwingLibrary {
     }
 
     /// Clubs in the gallery, most recently used first, with how many swings each has.
-    static func clubs(_ items: [LibraryItem]) -> [ClubOption] {
+    static func clubs(_ items: [GallerySwing]) -> [ClubOption] {
         var order: [String] = []
         var counts: [String: Int] = [:]
         for item in items.sorted(by: { $0.date > $1.date }) {
@@ -45,19 +45,19 @@ enum SwingLibrary {
     }
 
     /// A filter is only offered when it would do something.
-    static func offersClubFilter(_ items: [LibraryItem]) -> Bool { clubs(items).count > 1 }
-    static func offersSort(_ items: [LibraryItem]) -> Bool { items.filter(\.isScored).count > 2 }
+    static func offersClubFilter(_ items: [GallerySwing]) -> Bool { clubs(items).count > 1 }
+    static func offersSort(_ items: [GallerySwing]) -> Bool { items.filter(\.isScored).count > 2 }
 
     /// The club to filter by, or nil for all. A club with no swings left (deleted, or
     /// corrected to another club) falls back to all rather than showing an empty list.
-    static func resolvedClub(_ club: String?, in items: [LibraryItem]) -> String? {
+    static func resolvedClub(_ club: String?, in items: [GallerySwing]) -> String? {
         guard let club, items.contains(where: { $0.club == club }) else { return nil }
         return club
     }
 
     /// The swings to show, in order. "Best score" puts unscored swings last; ties and
     /// "Newest" go by date.
-    static func visible(_ items: [LibraryItem], club: String?, sort: LibrarySort) -> [LibraryItem] {
+    static func visible(_ items: [GallerySwing], club: String?, sort: LibrarySort) -> [GallerySwing] {
         let club = resolvedClub(club, in: items)
         let shown = items.filter { club == nil || $0.club == club }
         switch sort {
@@ -74,7 +74,7 @@ enum SwingLibrary {
 
     /// "6 swings · best 88 · average 81". Unscored swings count as swings but not toward
     /// the scores; with none scored the line is just the count.
-    static func summaryLine(_ items: [LibraryItem]) -> String {
+    static func summaryLine(_ items: [GallerySwing]) -> String {
         let count = "\(items.count) \(items.count == 1 ? "swing" : "swings")"
         let scores = items.filter(\.isScored).map(\.score)
         guard let best = scores.max() else { return count }

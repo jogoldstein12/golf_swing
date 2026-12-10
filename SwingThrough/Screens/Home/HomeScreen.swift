@@ -116,8 +116,8 @@ struct HomeScreen: View {
     @State private var clubFilter: String?
     @State private var librarySort: LibrarySort = .newest
 
-    private var libraryItems: [LibraryItem] {
-        swings.map { LibraryItem(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }
+    private var libraryItems: [GallerySwing] {
+        swings.map { GallerySwing(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }
     }
 
     /// The swings the gallery shows, after SwingLibrary's filter and sort.
@@ -298,7 +298,7 @@ struct HomeScreen: View {
                     }
                 }
                 .padding(.top, 4)
-                Text(SwingLibrary.summaryLine(shown.map { LibraryItem(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }))
+                Text(SwingLibrary.summaryLine(shown.map { GallerySwing(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }))
                     .font(Type.ui(12))
                     .foregroundStyle(Color.ink45)
                     .padding(.top, 12)

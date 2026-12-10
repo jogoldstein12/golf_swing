@@ -3,12 +3,12 @@ import XCTest
 
 final class SwingLibraryTests: XCTestCase {
 
-    private func item(_ club: String, _ score: Int, daysAgo: Double) -> LibraryItem {
-        LibraryItem(id: UUID(), date: Date(timeIntervalSince1970: 1_800_000_000 - daysAgo * 86_400),
+    private func item(_ club: String, _ score: Int, daysAgo: Double) -> GallerySwing {
+        GallerySwing(id: UUID(), date: Date(timeIntervalSince1970: 1_800_000_000 - daysAgo * 86_400),
                     club: club, score: score)
     }
 
-    private var items: [LibraryItem] {
+    private var items: [GallerySwing] {
         [item("7 Iron", 86, daysAgo: 0), item("Driver", 79, daysAgo: 1), item("7 Iron", 81, daysAgo: 2),
          item("Pitching Wedge", -1, daysAgo: 3), item("Driver", 84, daysAgo: 5), item("7 Iron", 74, daysAgo: 9)]
     }

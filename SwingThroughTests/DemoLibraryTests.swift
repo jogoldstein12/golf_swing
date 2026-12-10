@@ -16,7 +16,7 @@ final class DemoLibraryTests: XCTestCase {
         XCTAssertEqual(Set(records.map(\.id)).count, 6)
         XCTAssertEqual(records.map(\.date).max(), now)
 
-        let items = records.map { LibraryItem(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }
+        let items = records.map { GallerySwing(id: $0.id, date: $0.date, club: $0.club, score: $0.score) }
         XCTAssertEqual(SwingLibrary.clubs(items).map(\.club), ["7 Iron", "Driver", "Pitching Wedge"])
         XCTAssertEqual(SwingLibrary.summaryLine(items), "6 swings · best 86 · average 81")
         XCTAssertEqual(SwingLibrary.summaryLine(SwingLibrary.visible(items, club: "Driver", sort: .newest)),
